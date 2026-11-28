@@ -132,6 +132,8 @@ def mock_settings():
         config_settings.semantic_layer_server_dir = ""
         config_settings.analytics_server_auth = ""
         config_settings.semantic_layer_server_auth = ""
+        config_settings.analytics_server_scope = ""
+        config_settings.semantic_layer_server_scope = ""
         config_settings.mcp_servers_file = ""
         config_settings.oidc_issuer = ""
         yield config_settings
@@ -191,19 +193,28 @@ class TestSamplingIsPerServer:
 
 
 class _UserAuth(httpx.Auth):
-    """Stands in for the signed-in user's bearer auth."""
+    """Stands in for the signed-in user's bearer auth, for one scope."""
+
+    def __init__(self, scope: str | None = None) -> None:
+        self.scope = scope
 
 
 class TestUserAuth:
     """The user's token goes to `auth: user` servers, and to no other."""
 
     def test_an_auth_user_server_gets_the_users_auth(self):
-        auth = _UserAuth()
-        server = _make_server(_def(endpoint="https://x/mcp", auth="user"), None, None, auth)
-        assert server.client.transport.auth is auth
+        server = _make_server(_def(endpoint="https://x/mcp", auth="user"), None, None, _UserAuth)
+        auth = server.client.transport.auth
+        assert isinstance(auth, _UserAuth)
+        assert auth.scope is None  # the sign-in's own token
+
+    def test_a_server_with_a_scope_gets_a_token_for_it(self):
+        defn = _def(endpoint="https://x/mcp", auth="user", scope="api://x/mcp.access")
+        server = _make_server(defn, None, None, _UserAuth)
+        assert server.client.transport.auth.scope == "api://x/mcp.access"
 
     def test_any_other_server_does_not(self):
-        server = _make_server(_def(endpoint="https://x/mcp"), None, None, _UserAuth())
+        server = _make_server(_def(endpoint="https://x/mcp"), None, None, _UserAuth)
         assert server.client.transport.auth is None
 
     def test_without_a_user_an_auth_user_server_is_left_out(self, mock_settings):
@@ -213,5 +224,5 @@ class TestUserAuth:
         ]
         with patch("orionbelt_chat.mcp_servers.load_server_defs", return_value=(defs, [])):
             assert [name for name, _ in get_mcp_servers_named()] == ["Plain"]
-            with_user = get_mcp_servers_named(user_auth=_UserAuth())
+            with_user = get_mcp_servers_named(user_auth=_UserAuth)
             assert [name for name, _ in with_user] == ["As user", "Plain"]

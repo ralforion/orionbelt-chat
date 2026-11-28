@@ -56,6 +56,10 @@ servers:
   # - name: OrionBelt Semantic Layer
   #   endpoint: https://obsl-mcp.example.com/mcp
   #   auth: user
+  #   # Optional: a token for this server alone, asked for with the sign-in's
+  #   # refresh token. Entra ID: the API's scope; Keycloak: an optional
+  #   # client scope with an Audience mapper.
+  #   scope: api://obsl-mcp/mcp.access
 
   # ══ Demos: web search (free API key) ════════════════════════════
 

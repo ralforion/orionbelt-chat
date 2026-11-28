@@ -1,6 +1,7 @@
 """MCP server configuration and lifecycle management."""
 
 import logging
+from collections.abc import Callable
 from typing import Any
 
 import httpx
@@ -15,6 +16,10 @@ from .providers import default_model_for, resolve_model
 from .settings import settings
 
 logger = logging.getLogger(__name__)
+
+#: The signed-in user's bearer auth, given a server's scope: None for the
+#: sign-in's own token, else a token for that scope alone.
+UserAuth = Callable[[str | None], httpx.Auth]
 
 
 def _is_url(value: str) -> bool:
@@ -66,13 +71,13 @@ def _subprocess_env(defn: ServerDef) -> dict[str, str] | None:
 
 
 def _transport(
-    defn: ServerDef, user_auth: httpx.Auth | None = None
+    defn: ServerDef, user_auth: UserAuth | None = None
 ) -> StreamableHttpTransport | StdioTransport:
     """Pick the transport a server definition describes.
 
     `user_auth` is attached only to a server configured with `auth: user`:
     the user's token goes to the servers that were chosen to act as the user,
-    and to no other.
+    and to no other. Such a server with a `scope` gets a token for that scope.
     """
     if defn.command:
         return StdioTransport(
@@ -84,7 +89,11 @@ def _transport(
         return StreamableHttpTransport(
             url=defn.endpoint,
             headers=defn.headers or None,
-            auth=user_auth if defn.auth == USER_AUTH else None,
+            auth=(
+                user_auth(defn.scope or None)
+                if defn.auth == USER_AUTH and user_auth is not None
+                else None
+            ),
         )
     # A directory endpoint: run the named module inside that project, which is
     # how the two OrionBelt servers have always been launched.
@@ -99,7 +108,7 @@ def _make_server(
     defn: ServerDef,
     sampling_model,
     elicitation_prompt: Prompt | None = None,
-    user_auth: httpx.Auth | None = None,
+    user_auth: UserAuth | None = None,
 ) -> MCPToolset[Any]:
     # Sampling is enabled purely by passing a model: `_resolve_sampling_model`
     # already returns None when MCP_ALLOW_SAMPLING is false, which is what the
@@ -195,7 +204,7 @@ def get_mcp_server_errors() -> list[str]:
 
 def get_mcp_servers_named(
     elicitation_prompt: Prompt | None = None,
-    user_auth: httpx.Auth | None = None,
+    user_auth: UserAuth | None = None,
 ) -> list[tuple[str, MCPToolset[Any]]]:
     """Return (display_name, server) pairs for configured MCP servers.
 

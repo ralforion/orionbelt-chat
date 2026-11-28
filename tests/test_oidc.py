@@ -6,6 +6,7 @@ import time
 from types import SimpleNamespace
 
 import httpx
+import jwt
 import pytest
 
 from orionbelt_chat.oidc import (
@@ -16,6 +17,7 @@ from orionbelt_chat.oidc import (
     OidcClient,
     OidcConfig,
     OidcConfigError,
+    ScopeRefusedError,
     SignInEndedError,
     TokenEndpointError,
     TokenRejectedError,
@@ -80,6 +82,20 @@ def clock() -> Clock:
 @pytest.fixture()
 def client(idp, clock) -> OidcClient:
     return OidcClient(_config(), transport=idp.transport(), clock=clock)
+
+
+def _yielding(idp: FakeIdp) -> httpx.MockTransport:
+    """The fake IdP, answering only after the event loop has run other tasks.
+
+    Its own transport answers without ever suspending, so concurrent callers
+    would run one after the other and a test of concurrency would prove nothing.
+    """
+
+    async def handle(request: httpx.Request) -> httpx.Response:
+        await asyncio.sleep(0)
+        return idp.handle(request)
+
+    return httpx.MockTransport(handle)
 
 
 async def _sign_in(client: OidcClient, idp: FakeIdp, user: User = ALICE) -> TokenSet:
@@ -364,7 +380,9 @@ class TestTokenStore:
         await store.access_token(handle)
         assert idp.token_requests("refresh_token")[-1]["refresh_token"] == second_refresh
 
-    async def test_concurrent_requests_renew_once(self, idp, client, store, clock):
+    async def test_concurrent_requests_renew_once(self, idp, clock):
+        client = OidcClient(_config(), transport=_yielding(idp), clock=clock)
+        store = TokenStore(client, max_age_seconds=86_400, clock=clock)
         handle = await _stored(store, client, idp)
         clock.advance(290)
         tokens = await asyncio.gather(*(store.access_token(handle) for _ in range(5)))
@@ -670,3 +688,215 @@ class TestExpiryAfterWaitingForTheIdp:
         clock.advance(295)
         with pytest.raises(IdpUnavailableError):
             await store.access_token(handle)
+
+
+class TestTokenPerScope:
+    """A token for one server's scope, asked for with the sign-in's refresh token."""
+
+    AUDIENCES = {"oba": "orionbelt-analytics", "obsl": "obsl-mcp"}
+
+    @pytest.fixture(autouse=True)
+    def _scopes(self, idp):
+        idp.scope_audiences = dict(self.AUDIENCES)
+
+    @staticmethod
+    def _aud(token: str):
+        return jwt.decode(token, options={"verify_signature": False})["aud"]
+
+    @staticmethod
+    def _scopes_asked(idp) -> list[str | None]:
+        return [f.get("scope") for f in idp.token_requests("refresh_token")]
+
+    async def test_a_scope_gets_a_token_of_its_own(self, idp, client, store):
+        handle = await _stored(store, client, idp)
+        own = store.get(handle).tokens.access_token
+        token = await store.access_token(handle, "oba")
+        assert token != own
+        assert self._aud(token) == ["orionbelt-analytics"]
+        assert await store.access_token(handle) == own
+        assert await store.access_token(handle, "oba") == token  # kept, not asked again
+        assert self._scopes_asked(idp) == ["oba"]
+
+    async def test_each_scope_is_kept_apart(self, idp, client, store):
+        handle = await _stored(store, client, idp)
+        oba = await store.access_token(handle, "oba")
+        obsl = await store.access_token(handle, "obsl")
+        assert self._aud(oba) == ["orionbelt-analytics"]
+        assert self._aud(obsl) == ["obsl-mcp"]
+
+    async def test_the_rotated_refresh_token_carries_the_sign_in_on(
+        self, idp, client, store, clock
+    ):
+        handle = await _stored(store, client, idp)
+        await store.access_token(handle, "oba")
+        # The IdP rotated the refresh token, so the old one is spent.
+        assert store.get(handle).tokens.refresh_token == idp.issued_refresh_tokens[-1]
+        clock.advance(290)
+        assert await store.access_token(handle)
+        assert store.get(handle) is not None
+
+    async def test_a_scoped_token_is_renewed_as_it_ages(self, idp, client, store, clock):
+        handle = await _stored(store, client, idp)
+        first = await store.access_token(handle, "oba")
+        clock.advance(250)
+        second = await store.access_token(handle, "oba")
+        assert second != first
+        # The sign-in's own token is renewed first, and checked as always.
+        assert self._scopes_asked(idp) == ["oba", None, "oba"]
+
+    async def test_concurrent_requests_for_a_scope_ask_once(self, idp, clock):
+        client = OidcClient(_config(), transport=_yielding(idp), clock=clock)
+        store = TokenStore(client, max_age_seconds=86_400, clock=clock)
+        handle = await _stored(store, client, idp)
+        tokens = await asyncio.gather(*(store.access_token(handle, "oba") for _ in range(5)))
+        assert len(set(tokens)) == 1
+        assert self._scopes_asked(idp) == ["oba"]
+
+    async def test_losing_the_allowed_role_ends_it_for_scoped_tokens_too(self, idp, clock):
+        client = OidcClient(
+            _config(oidc_allowed_roles="analyst"), transport=idp.transport(), clock=clock
+        )
+        store = TokenStore(client, max_age_seconds=86_400, clock=clock)
+        erin = User(sub="u-erin", username="erin", roles=["analyst"])
+        handle = await _stored(store, client, idp, erin)
+        await store.access_token(handle, "oba")
+        erin.roles.remove("analyst")
+        clock.advance(290)
+        with pytest.raises(SignInEndedError, match="allowed role"):
+            await store.access_token(handle, "oba")
+        assert store.get(handle) is None
+
+    async def test_an_unknown_scope_is_refused_and_the_sign_in_stands(self, idp, client, store):
+        handle = await _stored(store, client, idp)
+        with pytest.raises(ScopeRefusedError, match="invalid_scope") as refused:
+            await store.access_token(handle, "nonesuch")
+        assert refused.value.scope == "nonesuch"
+        assert store.get(handle) is not None
+        assert await store.access_token(handle, "oba")
+
+    async def test_invalid_grant_for_one_scope_alone_leaves_the_sign_in(self, idp, client, store):
+        """Entra ID answers a missing consent for one API with invalid_grant."""
+        handle = await _stored(store, client, idp)
+        idp.scope_errors = {"oba": "invalid_grant"}
+        with pytest.raises(ScopeRefusedError, match="invalid_grant"):
+            await store.access_token(handle, "oba")
+        assert store.get(handle) is not None
+        # A plain renewal told the two cases apart, and it worked.
+        assert self._scopes_asked(idp) == ["oba", None]
+        assert await store.access_token(handle, "obsl")
+
+    async def test_a_spent_refresh_token_ends_the_sign_in(self, idp, client, store):
+        handle = await _stored(store, client, idp)
+        idp.refresh_tokens.clear()  # revoked at the IdP: signed out elsewhere
+        with pytest.raises(SignInEndedError, match="invalid_grant"):
+            await store.access_token(handle, "oba")
+        assert store.get(handle) is None
+
+    async def test_a_scoped_token_outlasts_an_unreachable_idp(self, idp, client, store, clock):
+        handle = await _stored(store, client, idp)
+        token = await store.access_token(handle, "oba")
+        idp.token_status = 503
+        clock.advance(250)
+        assert await store.access_token(handle, "oba") == token
+        clock.advance(100)  # both tokens have expired now
+        with pytest.raises(IdpUnavailableError):
+            await store.access_token(handle, "oba")
+        assert store.get(handle) is not None
+
+    async def test_an_unreachable_idp_and_no_token_yet(self, idp, client, store):
+        handle = await _stored(store, client, idp)
+        idp.token_status = 503
+        with pytest.raises(IdpUnavailableError):
+            await store.access_token(handle, "oba")
+
+    async def test_without_a_refresh_token_no_scope_can_be_asked_for(self, store, clock):
+        tokens = TokenSet(access_token="a", expires_at=clock.now + 300)
+        handle = store.add(tokens, id_claims={"sub": "s"}, roles=frozenset())
+        with pytest.raises(ScopeRefusedError, match="no refresh token"):
+            await store.access_token(handle, "oba")
+        assert await store.access_token(handle) == "a"
+
+    async def test_an_expired_refresh_token_ends_the_sign_in(self, idp, client, store, clock):
+        idp.refresh_lifetime = 120  # shorter than the access token
+        handle = await _stored(store, client, idp)
+        clock.advance(150)
+        with pytest.raises(SignInEndedError, match="no longer be renewed"):
+            await store.access_token(handle, "oba")
+        assert store.get(handle) is None
+
+    async def test_signing_out_ends_scoped_tokens_and_revokes_the_latest_refresh_token(
+        self, idp, client, store
+    ):
+        handle = await _stored(store, client, idp)
+        await store.access_token(handle, "oba")
+        await store.remove(handle)
+        assert idp.revoked == [idp.issued_refresh_tokens[-1]]
+        assert idp.refresh_tokens == {}
+        with pytest.raises(SignInEndedError):
+            await store.access_token(handle, "oba")
+
+    async def test_while_new_tokens_wait_the_waiting_refresh_token_is_used(
+        self, idp, client, store, clock
+    ):
+        """A key outage holds a renewal's tokens aside; a scope is asked with theirs."""
+        handle = await _stored(store, client, idp)
+        idp.rotate_signing_key()
+        idp.jwks_status = 503
+        clock.advance(290)
+        await store.access_token(handle)  # renewed, but the new tokens wait
+        waiting = idp.issued_refresh_tokens[-1]
+        assert store.get(handle).pending.refresh_token == waiting
+        await store.access_token(handle, "oba")
+        assert idp.token_requests("refresh_token")[-1]["refresh_token"] == waiting
+        # The scope's refresh rotated it again; the waiting tokens hold the new one.
+        assert store.get(handle).pending.refresh_token == idp.issued_refresh_tokens[-1]
+        idp.jwks_status = None
+        clock.advance(20)
+        assert await store.access_token(handle)
+        assert store.get(handle).tokens.refresh_token == idp.issued_refresh_tokens[-1]
+        assert len(idp.token_requests("refresh_token")) == 2
+
+
+class TestScopedTokensDuringAKeyOutage:
+    """While a renewal's tokens wait for the IdP's keys, the old token vouches for the sign-in."""
+
+    @pytest.fixture(autouse=True)
+    def _scopes(self, idp):
+        idp.scope_audiences = {"oba": "orionbelt-analytics"}
+
+    async def test_a_revoked_refresh_token_ends_the_sign_in_not_just_the_scope(
+        self, idp, client, store, clock
+    ):
+        """Waiting tokens must not stand in for asking the token endpoint."""
+        handle = await _stored(store, client, idp)
+        idp.rotate_signing_key()
+        idp.jwks_status = 503
+        clock.advance(290)
+        await store.access_token(handle)  # renewed; the new tokens wait, fresh
+        assert store.get(handle).pending is not None
+        idp.refresh_tokens.clear()  # then the sign-in is revoked at the IdP
+        with pytest.raises(SignInEndedError, match="invalid_grant"):
+            await store.access_token(handle, "oba")
+        assert store.get(handle) is None
+        # Unscoped, after the scoped one: the refresh token itself was asked about.
+        assert [f.get("scope") for f in idp.token_requests("refresh_token")][-2:] == ["oba", None]
+
+    async def test_a_scoped_token_is_not_handed_out_once_the_sign_in_has_lapsed(self, idp, clock):
+        """The old token runs out while the scoped request is under way."""
+
+        async def slow_scoped_refresh(request: httpx.Request) -> httpx.Response:
+            if request.url.path.endswith("/token") and b"scope=" in request.content:
+                clock.advance(2)
+            return idp.handle(request)
+
+        client = OidcClient(
+            _config(), transport=httpx.MockTransport(slow_scoped_refresh), clock=clock
+        )
+        store = TokenStore(client, max_age_seconds=86_400, clock=clock)
+        handle = await _stored(store, client, idp)
+        idp.rotate_signing_key()
+        idp.jwks_status = 503
+        clock.advance(299)  # one second left on the token that vouches for the sign-in
+        with pytest.raises(IdpUnavailableError):
+            await store.access_token(handle, "oba")
+        assert store.get(handle) is not None  # not ended: the keys may come back

@@ -123,6 +123,15 @@ class TokenEndpointError(OidcError):
         super().__init__(f"{error}: {description}" if description else error)
 
 
+class ScopeRefusedError(OidcError):
+    """The IdP will not issue a token for one server's scope; the sign-in itself stands."""
+
+    def __init__(self, scope: str, reason: str) -> None:
+        self.scope = scope
+        self.reason = reason
+        super().__init__(f"no token for scope {scope!r}: {reason}")
+
+
 class _OidcSettings(Protocol):
     """The fields of `Settings` this module reads, so tests need not build one."""
 
@@ -625,11 +634,17 @@ class OidcClient:
             {"grant_type": "authorization_code", "code": code, "redirect_uri": redirect_uri}
         )
 
-    async def refresh(self, refresh_token: str) -> TokenSet:
-        """Renew the tokens with a refresh token."""
-        return await self._token_request(
-            {"grant_type": "refresh_token", "refresh_token": refresh_token}
-        )
+    async def refresh(self, refresh_token: str, *, scope: str | None = None) -> TokenSet:
+        """Renew the tokens with a refresh token.
+
+        With `scope`, the access token is for that scope only (RFC 6749 §6), so
+        for the one server it names; any new refresh token has the old one's
+        scope.
+        """
+        form = {"grant_type": "refresh_token", "refresh_token": refresh_token}
+        if scope is not None:
+            form["scope"] = scope
+        return await self._token_request(form)
 
     async def revoke(self, refresh_token: str) -> None:
         """Revoke a refresh token (RFC 7009), if the IdP offers that. Best effort."""
@@ -677,6 +692,9 @@ class SignIn:
     # these hold the only live one. Never handed out until they pass their
     # checks, but revoked on sign-out.
     pending: TokenSet | None = field(default=None, repr=False)
+    # Access tokens for one scope each, for servers that need their own: asked
+    # for with the sign-in's refresh token, which they never hold themselves.
+    scoped: dict[str, TokenSet] = field(default_factory=dict, repr=False)
     # Renewal and removal both hold this, so a sign-out cannot slip in
     # between a refresh token being spent and its replacement being stored.
     lock: asyncio.Lock = field(default_factory=asyncio.Lock, repr=False)
@@ -734,6 +752,7 @@ class TokenStore:
             return
         async with sign_in.lock:
             sign_in.ended = True
+            sign_in.scoped.clear()
             if revoke:
                 await self._revoke(sign_in.pending, sign_in.tokens)
             sign_in.pending = None
@@ -756,11 +775,17 @@ class TokenStore:
         if self._sign_ins.get(handle) is sign_in:
             del self._sign_ins[handle]
 
-    async def access_token(self, handle: str | None) -> str:
+    async def access_token(self, handle: str | None, scope: str | None = None) -> str:
         """A current access token for the sign-in, renewed first if it is about to expire.
 
+        With `scope`, a token for that scope alone, for a server that needs one
+        of its own: asked for with the sign-in's refresh token and renewed the
+        same way. The sign-in's own token is kept current first, so its renewal
+        goes on checking the user's roles whichever tokens are in use.
+
         Raises `SignInEndedError` when there is no such sign-in or the IdP will not
-        renew it, and `IdpUnavailableError` when the token has expired and the IdP
+        renew it, `ScopeRefusedError` when the IdP will not issue a token for
+        `scope`, and `IdpUnavailableError` when the token has expired and the IdP
         cannot be reached to renew it. A token that is still valid is returned
         even while the IdP is down.
         """
@@ -768,26 +793,96 @@ class TokenStore:
         if sign_in is None or handle is None:
             raise SignInEndedError("this sign-in is not known here")
         if self._fresh(sign_in.tokens):
-            return sign_in.tokens.access_token
+            if scope is None:
+                return sign_in.tokens.access_token
+            held = sign_in.scoped.get(scope)
+            if held is not None and self._fresh(held):
+                return held.access_token
         async with sign_in.lock:
             # Another task may have renewed it, or ended it, while this one waited.
-            if not sign_in.ended and not self._fresh(sign_in.tokens):
+            self._check_live(handle, sign_in)
+            if not self._fresh(sign_in.tokens):
                 await self._renew(handle, sign_in)
-            if sign_in.ended or self._sign_ins.get(handle) is not sign_in:
-                raise SignInEndedError("the user signed out")
-            return sign_in.tokens.access_token
+                self._check_live(handle, sign_in)
+            if scope is None:
+                return sign_in.tokens.access_token
+            held = sign_in.scoped.get(scope)
+            if held is None or not self._fresh(held):
+                await self._renew_scoped(handle, sign_in, scope)
+                self._check_live(handle, sign_in)
+                # While its renewal waits for the IdP's keys, the sign-in stands
+                # on its old token, which may have run out during that request.
+                if sign_in.tokens.expires_at <= self._clock():
+                    raise IdpUnavailableError(
+                        "the sign-in's token expired and the IdP cannot be reached"
+                    )
+            return sign_in.scoped[scope].access_token
+
+    def _check_live(self, handle: str, sign_in: SignIn) -> None:
+        if sign_in.ended or self._sign_ins.get(handle) is not sign_in:
+            raise SignInEndedError("the user signed out")
 
     def _fresh(self, tokens: TokenSet) -> bool:
         return tokens.expires_at - self._clock() > RENEW_BEFORE_SECONDS
 
-    async def _renew(self, handle: str, sign_in: SignIn) -> None:
+    async def _renew_scoped(self, handle: str, sign_in: SignIn, scope: str) -> None:
+        """Get a new token for `scope`, or keep the current one while it lasts and the IdP is away."""
+        # The newest refresh token: the waiting tokens' when a renewal is waiting.
+        source = sign_in.pending or sign_in.tokens
+        if source.refresh_token is None:
+            raise ScopeRefusedError(
+                scope, "the identity provider issued no refresh token to ask for it with"
+            )
+        if source.refresh_expires_at is not None and source.refresh_expires_at <= self._clock():
+            self._end(handle, sign_in)
+            raise SignInEndedError("the sign-in can no longer be renewed")
+        try:
+            renewed = await self._client.refresh(source.refresh_token, scope=scope)
+        except TokenEndpointError as e:
+            if e.error == "invalid_grant":
+                # Either the refresh token is spent, and the sign-in with it, or
+                # only this scope is refused: Entra ID answers a missing consent
+                # this way. A plain refresh with the same token tells them apart,
+                # and ends the sign-in in the first case.
+                await self._renew(handle, sign_in, refresh=True)
+                self._check_live(handle, sign_in)
+            raise ScopeRefusedError(scope, str(e)) from e
+        except IdpUnavailableError:
+            held = sign_in.scoped.get(scope)
+            if held is not None and held.expires_at > self._clock():
+                logger.warning(
+                    "OIDC: could not renew a token for scope %r; using it until it expires", scope
+                )
+                return
+            raise
+        if renewed.refresh_token is not None:
+            # RFC 6749 §6: a new refresh token has the old one's scope, so it
+            # carries the whole sign-in on, and the old one may be spent now.
+            carried = replace(
+                source,
+                refresh_token=renewed.refresh_token,
+                refresh_expires_at=renewed.refresh_expires_at,
+            )
+            if sign_in.pending is not None:
+                sign_in.pending = carried
+            else:
+                sign_in.tokens = carried
+        # Only the access token: who the user is and what they hold are the
+        # sign-in's own tokens' to say.
+        sign_in.scoped[scope] = replace(
+            renewed, refresh_token=None, refresh_expires_at=None, id_token=None
+        )
+
+    async def _renew(self, handle: str, sign_in: SignIn, *, refresh: bool = False) -> None:
         """Replace the sign-in's tokens with checked new ones, or end it.
 
         Returns with the old tokens in place, still valid, when the IdP cannot
         be reached; raises `IdpUnavailableError` when they have expired too.
+        Tokens already waiting are checked again rather than renewed, unless
+        `refresh` asks the token endpoint regardless.
         """
         now = self._clock()
-        if sign_in.pending is None or not self._fresh(sign_in.pending):
+        if refresh or sign_in.pending is None or not self._fresh(sign_in.pending):
             # Renew from the newest refresh token: the waiting tokens' when a
             # renewal is already waiting, since it spent the old one.
             source = sign_in.pending or sign_in.tokens
@@ -896,11 +991,15 @@ class SignInBearerAuth(httpx.Auth):
     on every request, not once at connect: a chat session outlives an access
     token, and the store renews it as it ages. Once the sign-in has ended the
     request fails with `SignInEndedError` instead of going out without one.
+
+    With `scope`, the token is the one the store keeps for that scope, for a
+    server that does not accept the sign-in's own.
     """
 
-    def __init__(self, store: TokenStore, handle: str | None) -> None:
+    def __init__(self, store: TokenStore, handle: str | None, scope: str | None = None) -> None:
         self._store = store
         self._handle = handle
+        self._scope = scope
 
     def sync_auth_flow(
         self, request: httpx.Request
@@ -911,6 +1010,6 @@ class SignInBearerAuth(httpx.Auth):
     async def async_auth_flow(
         self, request: httpx.Request
     ) -> AsyncGenerator[httpx.Request, httpx.Response]:
-        token = await self._store.access_token(self._handle)
+        token = await self._store.access_token(self._handle, self._scope)
         request.headers["Authorization"] = f"Bearer {token}"
         yield request

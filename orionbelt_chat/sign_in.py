@@ -23,7 +23,9 @@ renews it when due:
 from __future__ import annotations
 
 import asyncio
+import functools
 import logging
+from collections.abc import Callable
 from typing import Any
 
 import chainlit as cl
@@ -42,6 +44,7 @@ from .oidc import (
     OidcClient,
     OidcConfig,
     OidcError,
+    ScopeRefusedError,
     SignInBearerAuth,
     SignInEndedError,
     TokenStore,
@@ -62,6 +65,11 @@ SIGN_IN_ENDED = (
 IDP_UNAVAILABLE = (
     "The sign-in service cannot be reached, so this session cannot be confirmed. "
     "Try again in a moment."
+)
+SCOPE_REFUSED = (
+    "The sign-in service would not issue a token for scope `{scope}`, so the server "
+    "that needs it cannot be reached as you ({reason}). Ask an administrator to check "
+    "that server's scope and your access to it."
 )
 
 # A code exchanged but not yet turned into a user is forgotten after this long:
@@ -344,16 +352,17 @@ async def check_signed_in() -> str | None:
     return None
 
 
-def session_auth() -> httpx.Auth | None:
+def session_auth() -> Callable[[str | None], httpx.Auth] | None:
     """Bearer auth with this chat session's sign-in, for MCP servers in `auth: user`.
 
-    None while sign-in is off. Each request asks for a current access token,
-    so the servers see the token renewed as the session goes on, and requests
-    stop once the sign-in ends.
+    None while sign-in is off. Called with a server's scope, or None for the
+    sign-in's own token. Each request asks for a current access token, so the
+    servers see the token renewed as the session goes on, and requests stop
+    once the sign-in ends.
     """
     if _state is None:
         return None
-    return SignInBearerAuth(_state.store, _handle_from_token(_session_token()))
+    return functools.partial(SignInBearerAuth, _state.store, _handle_from_token(_session_token()))
 
 
 def problem_from(exc: BaseException) -> str | None:
@@ -379,4 +388,7 @@ def problem_from(exc: BaseException) -> str | None:
         pending.extend(e for e in (current.__cause__, current.__context__) if e is not None)
     if any(isinstance(e, SignInEndedError) for e in found):
         return SIGN_IN_ENDED
+    refused = next((e for e in found if isinstance(e, ScopeRefusedError)), None)
+    if refused is not None:
+        return SCOPE_REFUSED.format(scope=refused.scope, reason=refused.reason)
     return IDP_UNAVAILABLE if found else None
