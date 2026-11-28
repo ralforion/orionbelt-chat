@@ -410,6 +410,8 @@ file; see [`.env.example`](./.env.example) for a copyable starting point.
 | `SEMANTIC_LAYER_SERVER_DIR` | _(empty)_ | OrionBelt Semantic Layer, same forms |
 | `ANALYTICS_SERVER_AUTH` | _(empty)_ | `user` to send each request to OrionBelt Analytics with the signed-in user's access token, which its `MCP_AUTH=jwt` checks. Its connections with `DB_<NAME>_AUTH=user` then query as that user. Needs sign-in and an HTTP(S) URL; see [Acting as the signed-in user](#acting-as-the-signed-in-user) |
 | `SEMANTIC_LAYER_SERVER_AUTH` | _(empty)_ | The same for OrionBelt Semantic Layer |
+| `ANALYTICS_SERVER_SCOPE` | _(empty)_ | With `ANALYTICS_SERVER_AUTH=user`: send a token for this scope alone, asked for with the sign-in's refresh token, instead of the sign-in's own; see [A token per server](#a-token-per-server) |
+| `SEMANTIC_LAYER_SERVER_SCOPE` | _(empty)_ | The same for OrionBelt Semantic Layer |
 | `MCP_SERVERS_FILE` | _(empty)_ | YAML file declaring any other servers. When empty, `mcp_servers.yaml` is searched for in the working directory, then the app root |
 | `MCP_ALLOW_SAMPLING` | `true` | Whether servers may make LLM calls back through this client, answered with the default model. Set `false` as a cost/privacy kill switch |
 | `MCP_ALLOW_ELICITATION` | `true` | Whether servers may ask the user for input mid tool call (form or URL mode). Set `false` and servers are told the client cannot be asked |
@@ -650,13 +652,46 @@ How it behaves:
   request, not once at connect, so a long chat keeps working as it is renewed.
   A sign-in that ends in the middle of an answer stops the tool call, and the
   chat asks the user to sign in again.
-- **One token serves all of them.** Its audiences have to name every `auth:
-  user` server, and should name nothing else. Each of those servers could
-  present it to the others. A token per server is not supported yet. Entra ID
-  needs that, since it issues a token for one API at a time.
+- **One token serves all of them, unless a server has a scope.** Without one,
+  every `auth: user` server gets the sign-in's own token, so its audiences
+  have to name all of them, and should name nothing else: each of those
+  servers could present it to the others. A server with a scope gets a token
+  of its own, below.
 - **A server that refuses the token** (most often an audience it does not
   accept) fails to connect with a 401, shown in the server list at the start
   of the chat.
+
+#### A token per server
+
+Give a server a scope, and it gets a token for that scope alone: the chat asks
+the identity provider for it with the sign-in's refresh token (RFC 6749 §6)
+and renews it the same way.
+
+```bash
+ANALYTICS_SERVER_SCOPE=oba
+SEMANTIC_LAYER_SERVER_SCOPE=obsl
+```
+
+Any other server takes `scope:` next to `auth: user` in `mcp_servers.yaml`.
+Each server then holds a token only it accepts. This is also how Entra ID,
+which issues a token for one API at a time, serves more than one server.
+
+- **Keycloak:** for each server, create a client scope with an *Audience*
+  mapper for the audience that server checks (as in step 2), and add it to the
+  chat's client as an **Optional** client scope; a Default one would put its
+  audience in every token. List them all in `OIDC_SCOPES`
+  (`openid profile email oba obsl`): a refresh can narrow what the sign-in was
+  granted, never widen it. The mappers of step 2 are then not needed.
+- **Entra ID:** the scope is the API's (`api://<app>/mcp.access`). Add
+  `offline_access` to `OIDC_SCOPES`, and give the chat's app registration that
+  API permission with admin consent, since no sign-in page is shown to ask the
+  user for it.
+
+The sign-in's own token is still renewed first, so each renewal goes on
+checking the user's roles. A scope the identity provider refuses
+(`invalid_scope`, a missing consent) fails only the server that needs it, with
+the provider's reason in the server list; the sign-in and the other servers
+carry on.
 
 ## Usage Examples
 

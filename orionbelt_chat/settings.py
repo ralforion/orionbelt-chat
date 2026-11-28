@@ -45,6 +45,13 @@ class Settings(BaseSettings):
     # and an HTTP(S) URL above. Empty sends no user token.
     analytics_server_auth: str = ""
     semantic_layer_server_auth: str = ""
+    # With *_AUTH=user, the scope of a token for that server alone, asked for
+    # with the sign-in's refresh token: on Entra ID, which issues a token for
+    # one API at a time, the API's scope (`api://<app>/mcp.access`); on
+    # Keycloak, an optional client scope with an Audience mapper. Empty sends
+    # the sign-in's own token.
+    analytics_server_scope: str = ""
+    semantic_layer_server_scope: str = ""
 
     # Path to a YAML file declaring additional MCP servers (see
     # mcp_servers.example.yaml). When empty, `mcp_servers.yaml` is looked

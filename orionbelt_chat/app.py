@@ -496,7 +496,8 @@ async def _init_agent(provider: str, model: str) -> bool:
             logger.info("MCP server connected: %s", name)
         except Exception as e:
             logger.warning("MCP server failed: %s — %s", name, e)
-            failed_names.append((name, e))
+            # A sign-in problem says what the user can do, not how the client failed.
+            failed_names.append((name, sign_in.problem_from(e) or e))
 
     # Both listings ask every server, so they run side by side rather than
     # adding their waits together before the greeting can appear.
@@ -846,7 +847,7 @@ def _skills_used_line(names: list[str]) -> str:
 
 def _update_mcp_info(
     connected_names: list[str],
-    failed_names: list[tuple[str, Exception]] | None = None,
+    failed_names: list[tuple[str, Exception | str]] | None = None,
     tools: dict[str, list[Any] | None] | None = None,
 ):
     """Update the mcp_info session variable."""
@@ -1228,7 +1229,7 @@ async def _reconnect_mcp() -> bool:
         elicitation_prompt=ask_user, user_auth=sign_in.session_auth()
     )
     reconnected: list[str] = []
-    still_failed: list[tuple[str, Exception]] = []
+    still_failed: list[tuple[str, Exception | str]] = []
     for name, server in named_servers:
         if name not in failed_names:
             continue
@@ -1239,7 +1240,7 @@ async def _reconnect_mcp() -> bool:
             logger.info("MCP server reconnected: %s", name)
         except Exception as e:
             logger.warning("MCP server reconnect failed: %s — %s", name, e)
-            still_failed.append((name, e))
+            still_failed.append((name, sign_in.problem_from(e) or e))
 
     # Back into configured order: `healthy` lists the servers that stayed up
     # first, and the order settles which of two servers' same-named skills wins

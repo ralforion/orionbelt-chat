@@ -33,6 +33,7 @@ The file looks like::
       - name: OrionBelt Semantic Layer
         endpoint: https://obsl-mcp.example.com/mcp
         auth: user            # send each request with the user's access token
+        scope: api://obsl-mcp/mcp.access  # optional: a token for this server alone
 
 ``${VAR}`` in an ``endpoint``, ``headers``, ``command``, ``args`` or ``env``
 value is replaced by that environment variable (or the matching line in
@@ -75,6 +76,10 @@ class McpConfigError(Exception):
 #: bearer token of every request (see sign_in.py), so it acts as that user.
 USER_AUTH = "user"
 
+# RFC 6749 §3.3: a scope is space-separated tokens of printable ASCII other
+# than `"` and `\`.
+_SCOPE_TOKEN = re.compile(r"[\x21\x23-\x5B\x5D-\x7E]+")
+
 
 # Callers ask for servers, sampling flags and errors separately, so the config
 # is read several times per session. The file is small enough that re-reading it
@@ -107,29 +112,44 @@ class ServerDef:
     instructions: bool = True
     #: `USER_AUTH` to send the signed-in user's access token, or empty.
     auth: str = ""
+    #: With `auth: user`, the scope of a token for this server alone, asked for
+    #: with the sign-in's refresh token; empty sends the sign-in's own token.
+    scope: str = ""
 
     @property
     def is_url(self) -> bool:
         return self.endpoint.startswith("http://") or self.endpoint.startswith("https://")
 
 
+@dataclass(frozen=True)
+class _Builtin:
+    name: str
+    module: str
+    sampling: bool
+    #: The settings holding its endpoint, auth mode and scope.
+    endpoint_attr: str
+    auth_attr: str
+    scope_attr: str
+
+
 # The two servers this app was built for. Kept as data rather than as branches
-# so they travel the same code path as anything a user adds: name, the
-# settings holding the endpoint and the auth mode, module, sampling.
-BUILTIN_DEFS: tuple[tuple[str, str, str, str, bool], ...] = (
-    (
-        "OrionBelt Analytics",
-        "analytics_server_dir",
-        "analytics_server_auth",
-        "orionbelt_analytics",
-        True,
+# so they travel the same code path as anything a user adds.
+BUILTIN_DEFS: tuple[_Builtin, ...] = (
+    _Builtin(
+        name="OrionBelt Analytics",
+        module="orionbelt_analytics",
+        sampling=True,
+        endpoint_attr="analytics_server_dir",
+        auth_attr="analytics_server_auth",
+        scope_attr="analytics_server_scope",
     ),
-    (
-        "OrionBelt Semantic Layer",
-        "semantic_layer_server_dir",
-        "semantic_layer_server_auth",
-        "orionbelt_semantic_layer",
-        False,
+    _Builtin(
+        name="OrionBelt Semantic Layer",
+        module="orionbelt_semantic_layer",
+        sampling=False,
+        endpoint_attr="semantic_layer_server_dir",
+        auth_attr="semantic_layer_server_auth",
+        scope_attr="semantic_layer_server_scope",
     ),
 )
 
@@ -138,17 +158,25 @@ def _builtin_defs() -> tuple[list[ServerDef], list[str]]:
     """Server definitions from the long-standing environment variables, and their errors."""
     defs: list[ServerDef] = []
     errors: list[str] = []
-    for name, endpoint_attr, auth_attr, module, sampling in BUILTIN_DEFS:
-        endpoint = getattr(settings, endpoint_attr, "") or ""
+    for builtin in BUILTIN_DEFS:
+        name = builtin.name
+        endpoint = getattr(settings, builtin.endpoint_attr, "") or ""
         if not endpoint:
             continue
-        where = auth_attr.upper()
+        where = builtin.auth_attr.upper()
+        scope_where = builtin.scope_attr.upper()
         try:
-            auth = _parse_auth(getattr(settings, auth_attr, "") or None, where, name)
             defn = ServerDef(
-                name=name, endpoint=endpoint, module=module, sampling=sampling, auth=auth
+                name=name,
+                endpoint=endpoint,
+                module=builtin.module,
+                sampling=builtin.sampling,
+                auth=_parse_auth(getattr(settings, builtin.auth_attr, "") or None, where, name),
+                scope=_parse_scope(
+                    getattr(settings, builtin.scope_attr, "") or None, scope_where, name
+                ),
             )
-            _check_auth(defn, where)
+            _check_auth(defn, where, scope_where)
         except McpConfigError as exc:
             _log_once(logging.ERROR, f"MCP server '{name}' not started — {exc}")
             errors.append(str(exc))
@@ -165,9 +193,25 @@ def _parse_auth(raw: Any, where: str, name: str) -> str:
     raise McpConfigError(f"{where} ({name}): 'auth' can only be '{USER_AUTH}', got {raw!r}")
 
 
-def _check_auth(defn: ServerDef, where: str) -> None:
+def _parse_scope(raw: Any, where: str, name: str) -> str:
+    if raw is None or raw == "":
+        return ""
+    tokens = raw.split() if isinstance(raw, str) else []
+    if not tokens or not all(_SCOPE_TOKEN.fullmatch(token) for token in tokens):
+        raise McpConfigError(
+            f"{where} ({name}): 'scope' must be OAuth scopes separated by spaces, got {raw!r}"
+        )
+    return " ".join(tokens)
+
+
+def _check_auth(defn: ServerDef, where: str, scope_where: str | None = None) -> None:
     """Refuse an `auth: user` server that could not carry, or would clash with, the user's token."""
     if defn.auth != USER_AUTH:
+        if defn.scope:
+            raise McpConfigError(
+                f"{scope_where or where} ({defn.name}): 'scope' names the token to send "
+                f"as the user; it needs 'auth: {USER_AUTH}'"
+            )
         return
     if not defn.is_url:
         raise McpConfigError(
@@ -361,6 +405,7 @@ def parse_server(entry: Any, where: str) -> ServerDef:
             entry.get("instructions"), where, name, "instructions", default=True
         ),
         auth=_parse_auth(entry.get("auth"), where, name),
+        scope=_parse_scope(entry.get("scope"), where, name),
     )
 
     if command and module:

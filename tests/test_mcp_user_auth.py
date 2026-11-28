@@ -8,6 +8,7 @@ No network beyond localhost and no API key, so this runs in CI.
 
 from __future__ import annotations
 
+import functools
 import socket
 import subprocess
 import sys
@@ -15,6 +16,7 @@ import time
 from pathlib import Path
 
 import httpx
+import jwt
 import pytest
 from pydantic_ai import Agent
 from pydantic_ai.messages import FunctionToolResultEvent
@@ -22,7 +24,13 @@ from pydantic_ai.messages import FunctionToolResultEvent
 from orionbelt_chat import sign_in
 from orionbelt_chat.mcp_config import ServerDef
 from orionbelt_chat.mcp_servers import _make_server
-from orionbelt_chat.oidc import OidcClient, SignInBearerAuth, SignInEndedError, TokenStore
+from orionbelt_chat.oidc import (
+    OidcClient,
+    ScopeRefusedError,
+    SignInBearerAuth,
+    SignInEndedError,
+    TokenStore,
+)
 from tests.fake_idp import FakeIdp, User
 from tests.test_mcp_integration import _script_one_call
 from tests.test_oidc import REDIRECT_URI, Clock, _config
@@ -84,8 +92,16 @@ async def signed_in(idp, clock):
 
 def _as_user(url: str, auth: httpx.Auth, **kwargs):
     return _make_server(
-        ServerDef(name="As user", endpoint=url, auth="user", **kwargs), None, None, auth
+        ServerDef(name="As user", endpoint=url, auth="user", **kwargs),
+        None,
+        None,
+        lambda _scope: auth,
     )
+
+
+def _user_auth(store: TokenStore, handle: str | None):
+    """What `sign_in.session_auth()` hands the servers: bearer auth for a scope."""
+    return functools.partial(SignInBearerAuth, store, handle)
 
 
 async def _whoami(toolset) -> str:
@@ -138,7 +154,7 @@ class TestUserToken:
             ),
             None,
             None,
-            SignInBearerAuth(store, handle),
+            _user_auth(store, handle),
         )
         async with other as toolset:
             assert await _whoami(toolset) == "its-own-key"
@@ -152,6 +168,36 @@ class TestUserToken:
         with pytest.raises(httpx.HTTPStatusError, match="401"):
             async with _as_user(server_url, Refused()):
                 pass
+
+
+class TestTokenPerServer:
+    @pytest.fixture(autouse=True)
+    def _scopes(self, idp):
+        idp.scope_audiences = {"oba": "orionbelt-analytics"}
+
+    def _scoped(self, url: str, store: TokenStore, handle: str, scope: str):
+        defn = ServerDef(name="Scoped", endpoint=url, auth="user", scope=scope)
+        return _make_server(defn, None, None, _user_auth(store, handle))
+
+    async def test_a_server_with_a_scope_sees_a_token_for_it_alone(self, server_url, signed_in):
+        store, handle = signed_in
+        async with self._scoped(server_url, store, handle, "oba") as toolset:
+            token = await _whoami(toolset)
+        assert token != store.get(handle).tokens.access_token
+        assert token == store.get(handle).scoped["oba"].access_token
+        claims = jwt.decode(token, options={"verify_signature": False})
+        assert claims["aud"] == ["orionbelt-analytics"]
+
+    async def test_a_refused_scope_stops_the_connection_and_says_why(self, server_url, signed_in):
+        store, handle = signed_in
+        with pytest.raises(BaseException) as raised:  # noqa: PT011
+            async with self._scoped(server_url, store, handle, "nonesuch"):
+                pass
+        problem = sign_in.problem_from(raised.value)
+        assert problem is not None
+        assert "`nonesuch`" in problem
+        assert "invalid_scope" in problem
+        assert store.get(handle) is not None  # the sign-in itself stands
 
 
 class TestAgentRun:
@@ -187,6 +233,18 @@ class TestProblemFrom:
         from orionbelt_chat.oidc import IdpUnavailableError
 
         assert sign_in.problem_from(IdpUnavailableError("down")) == sign_in.IDP_UNAVAILABLE
+
+    def test_a_refused_scope_is_named(self):
+        problem = sign_in.problem_from(ScopeRefusedError("oba", "invalid_scope: Invalid scopes"))
+        assert problem == sign_in.SCOPE_REFUSED.format(
+            scope="oba", reason="invalid_scope: Invalid scopes"
+        )
+
+    def test_an_ended_sign_in_outweighs_a_refused_scope(self):
+        group = BaseExceptionGroup(
+            "task group", [ScopeRefusedError("oba", "x"), SignInEndedError("signed out")]
+        )
+        assert sign_in.problem_from(group) == sign_in.SIGN_IN_ENDED
 
     def test_anything_else(self):
         assert sign_in.problem_from(RuntimeError("Session terminated")) is None

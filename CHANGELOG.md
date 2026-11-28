@@ -48,6 +48,16 @@ Releases before 1.7.0 are described on the
   `auth: user` ever sees it. A sign-in that ends in the middle of an answer
   stops the tool call with "sign in again" instead of a reconnect loop. See
   "Acting as the signed-in user" in the README.
+- **A token per MCP server.** `scope:` next to `auth: user` in
+  `mcp_servers.yaml`, or `ANALYTICS_SERVER_SCOPE` / `SEMANTIC_LAYER_SERVER_SCOPE`,
+  sends that server a token for the scope alone instead of the sign-in's own.
+  The chat asks for it with the sign-in's refresh token and renews it the same
+  way, so each server holds a token only it accepts. Entra ID, which issues a
+  token for one API at a time, can now serve more than one server; on
+  Keycloak each scope is an optional client scope with an Audience mapper. A
+  scope the identity provider refuses fails only the server that needs it, and
+  the server list names the reason. A sign-in problem at connect is shown
+  there as what to do ("sign in again"), not as the client's error.
 
 ### Dependencies
 - `pyjwt[crypto]` is now a direct dependency (it already came with Chainlit;

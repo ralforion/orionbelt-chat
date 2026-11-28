@@ -45,6 +45,8 @@ def env(tmp_path):
         settings.semantic_layer_server_dir = ""
         settings.analytics_server_auth = ""
         settings.semantic_layer_server_auth = ""
+        settings.analytics_server_scope = ""
+        settings.semantic_layer_server_scope = ""
         settings.mcp_servers_file = ""
         settings.oidc_issuer = ""
         yield settings
@@ -603,3 +605,54 @@ class TestUserAuth:
         assert len(errors) == 1
         assert "SEMANTIC_LAYER_SERVER_AUTH" in errors[0]
         assert "HTTP endpoint" in errors[0]
+
+
+class TestScope:
+    """`scope` asks for a token for that server alone, with `auth: user` only."""
+
+    @pytest.fixture
+    def signed_in(self, env):
+        env.oidc_issuer = "https://idp.example/realms/r"
+        return env
+
+    def _server(self, **entry):
+        return parse_server(
+            {"name": "S", "endpoint": "https://s/mcp", "auth": "user", **entry}, "cfg"
+        )
+
+    def test_a_scope_is_kept_with_its_spaces_tidied(self, signed_in):
+        assert self._server(scope="  api://obsl/mcp.access   offline_access ").scope == (
+            "api://obsl/mcp.access offline_access"
+        )
+
+    def test_none_by_default(self, signed_in):
+        assert self._server().scope == ""
+
+    @pytest.mark.parametrize("scope", ['a"b', "back\\slash", "caf\u00e9", 42, ["oba"], " "])
+    def test_what_is_no_oauth_scope_is_refused(self, signed_in, scope):
+        with pytest.raises(McpConfigError, match="OAuth scopes"):
+            self._server(scope=scope)
+
+    def test_a_scope_without_auth_user_is_refused(self, signed_in):
+        with pytest.raises(McpConfigError, match="needs 'auth: user'"):
+            parse_server({"name": "S", "endpoint": "https://s/mcp", "scope": "oba"}, "cfg")
+
+    def test_a_builtins_scope_comes_from_its_setting(self, signed_in):
+        signed_in.analytics_server_dir = "https://analytics/mcp"
+        signed_in.analytics_server_auth = "user"
+        signed_in.analytics_server_scope = "api://oba/mcp.access"
+        with patch("orionbelt_chat.mcp_config.config_path", return_value=None):
+            defs, errors = load_server_defs()
+        assert [(d.name, d.scope) for d in defs] == [
+            ("OrionBelt Analytics", "api://oba/mcp.access")
+        ]
+        assert errors == []
+
+    def test_a_builtins_scope_without_its_auth_names_the_setting(self, signed_in):
+        signed_in.analytics_server_dir = "https://analytics/mcp"
+        signed_in.analytics_server_scope = "oba"
+        with patch("orionbelt_chat.mcp_config.config_path", return_value=None):
+            defs, errors = load_server_defs()
+        assert defs == []
+        assert len(errors) == 1
+        assert errors[0].startswith("ANALYTICS_SERVER_SCOPE (OrionBelt Analytics)")

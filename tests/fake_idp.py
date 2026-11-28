@@ -69,6 +69,12 @@ class FakeIdp:
     client_auth: str = "client_secret_post"
     # When set, the JWKS endpoint answers with this HTTP status: a key outage.
     jwks_status: int | None = None
+    # Scopes a refresh may narrow to, and the audience each puts in the access
+    # token: Keycloak's optional client scopes with an Audience mapper. A
+    # refresh asking for any other scope is refused with `invalid_scope`.
+    scope_audiences: dict[str, str] = field(default_factory=dict)
+    # A refresh asking for one of these scopes is refused with this OAuth error.
+    scope_errors: dict[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         self.key = new_key()
@@ -125,11 +131,11 @@ class FakeIdp:
         claims.update(overrides)
         return {k: v for k, v in claims.items() if v is not None}
 
-    def access_token_claims(self, user: User) -> dict[str, Any]:
+    def access_token_claims(self, user: User, aud: str | list[str] = "account") -> dict[str, Any]:
         now = int(time.time())
         return {
             "iss": self.issuer,
-            "aud": "account",
+            "aud": aud,
             "azp": self.client_id,
             "sub": user.sub,
             "iat": now,
@@ -192,9 +198,15 @@ class FakeIdp:
                 doc[key] = value
         return doc
 
-    def _tokens_for(self, user: User, *, id_token_sub: str | None = None) -> dict[str, Any]:
+    def _tokens_for(
+        self, user: User, *, id_token_sub: str | None = None, scope: str | None = None
+    ) -> dict[str, Any]:
+        audiences = [
+            self.scope_audiences[s] for s in (scope or "").split() if s in self.scope_audiences
+        ]
+        aud: str | list[str] = audiences or "account"
         body: dict[str, Any] = {
-            "access_token": self.sign(self.access_token_claims(user)),
+            "access_token": self.sign(self.access_token_claims(user, aud)),
             "token_type": "Bearer",
             "expires_in": self.access_lifetime,
             "refresh_expires_in": self.refresh_lifetime,
@@ -243,9 +255,24 @@ class FakeIdp:
             user = self.refresh_tokens.get(token)
             if user is None:
                 return httpx.Response(400, json={"error": "invalid_grant"})
+            scope = form.get("scope")
+            for requested in (scope or "").split():
+                if requested in self.scope_errors:
+                    error = self.scope_errors[requested]
+                    return httpx.Response(
+                        400, json={"error": error, "error_description": f"{requested} refused"}
+                    )
+                if requested not in self.scope_audiences and requested not in _OIDC_SCOPES:
+                    return httpx.Response(
+                        400,
+                        json={
+                            "error": "invalid_scope",
+                            "error_description": f"Invalid scopes: {requested}",
+                        },
+                    )
             if self.rotate_refresh:
                 del self.refresh_tokens[token]
-            body = self._tokens_for(user, id_token_sub=self.refresh_id_token_sub)
+            body = self._tokens_for(user, id_token_sub=self.refresh_id_token_sub, scope=scope)
             if not self.refresh_returns_refresh_token:
                 self.refresh_tokens.pop(body.pop("refresh_token"))
                 body.pop("refresh_expires_in")
@@ -253,6 +280,9 @@ class FakeIdp:
                 body.pop("id_token")
             return httpx.Response(200, json=body)
         return httpx.Response(400, json={"error": "unsupported_grant_type"})
+
+
+_OIDC_SCOPES = frozenset({"openid", "profile", "email", "offline_access"})
 
 
 def _form(request: httpx.Request) -> dict[str, str]:
