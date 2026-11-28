@@ -408,7 +408,7 @@ file; see [`.env.example`](./.env.example) for a copyable starting point.
 |---|---|---|
 | `ANALYTICS_SERVER_DIR` | _(empty)_ | OrionBelt Analytics: a local directory (stdio) or an HTTP(S) URL. Empty disables it |
 | `SEMANTIC_LAYER_SERVER_DIR` | _(empty)_ | OrionBelt Semantic Layer, same forms |
-| `ANALYTICS_SERVER_AUTH` | _(empty)_ | `user` to send each request to OrionBelt Analytics with the signed-in user's access token, which its `MCP_AUTH=jwt` checks. It still queries with its own database credentials. Needs sign-in and an HTTP(S) URL; see [Acting as the signed-in user](#acting-as-the-signed-in-user) |
+| `ANALYTICS_SERVER_AUTH` | _(empty)_ | `user` to send each request to OrionBelt Analytics with the signed-in user's access token, which its `MCP_AUTH=jwt` checks. Its connections with `DB_<NAME>_AUTH=user` then query as that user. Needs sign-in and an HTTP(S) URL; see [Acting as the signed-in user](#acting-as-the-signed-in-user) |
 | `SEMANTIC_LAYER_SERVER_AUTH` | _(empty)_ | The same for OrionBelt Semantic Layer |
 | `MCP_SERVERS_FILE` | _(empty)_ | YAML file declaring any other servers. When empty, `mcp_servers.yaml` is searched for in the working directory, then the app root |
 | `MCP_ALLOW_SAMPLING` | `true` | Whether servers may make LLM calls back through this client, answered with the default model. Set `false` as a cost/privacy kill switch |
@@ -613,10 +613,13 @@ MCP server does this in its user mode (`MCP_AUTH_MODE=oidc_user`): it exchanges
 the token for one for OrionBelt, which applies the user's own scopes and, for a
 data source that logs in as the user, their warehouse grants.
 
-OrionBelt Analytics goes less far for now. With `MCP_AUTH=jwt` it checks the
-token, so only signed-in users reach it and each user's sessions stay apart.
-It still queries its databases with its own configured credentials and keeps
-one workspace per database connection: it has no user mode of its own yet.
+OrionBelt Analytics checks the token with `MCP_AUTH=jwt`, so only signed-in
+users reach it and each user's sessions stay apart. A Databricks, Snowflake or
+BigQuery connection set to `DB_<NAME>_AUTH=user` then queries as that user:
+the server exchanges the token for a warehouse token, so the warehouse applies
+the user's own grants, and the user gets their own runtime and workspace for
+it. Every other connection keeps the server's configured login, shared by all
+users.
 
 1. **Point the chat at the server over HTTP and mark it:**
 
@@ -634,7 +637,8 @@ one workspace per database connection: it has no user mode of its own yet.
    Add one mapper per server.
 3. **Set the server up for the same realm**, as its own documentation
    describes: [OrionBelt Semantic Layer MCP](https://github.com/ralforion/orionbelt-semantic-layer-mcp#authentication-to-the-api),
-   [OrionBelt Analytics](https://github.com/ralforion/orionbelt-analytics/blob/main/docs/configuration.md#authentication).
+   [OrionBelt Analytics](https://github.com/ralforion/orionbelt-analytics/blob/main/docs/configuration.md#authentication)
+   and its [warehouse single sign-on](https://github.com/ralforion/orionbelt-analytics/blob/main/docs/warehouse-sso.md).
 
 How it behaves:
 

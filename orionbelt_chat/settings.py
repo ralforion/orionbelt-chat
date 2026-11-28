@@ -40,9 +40,9 @@ class Settings(BaseSettings):
     # `user` to send each request to that server with the signed-in user's
     # access token. The Semantic Layer MCP server in `MCP_AUTH_MODE=oidc_user`
     # then acts as that user, down to the warehouse; Analytics with
-    # `MCP_AUTH=jwt` checks the token but still queries with its own database
-    # credentials. Needs sign-in (OIDC_ISSUER) and an HTTP(S) URL above. Empty
-    # sends no user token.
+    # `MCP_AUTH=jwt` checks the token, and its connections with
+    # `DB_<NAME>_AUTH=user` query as that user. Needs sign-in (OIDC_ISSUER)
+    # and an HTTP(S) URL above. Empty sends no user token.
     analytics_server_auth: str = ""
     semantic_layer_server_auth: str = ""
 

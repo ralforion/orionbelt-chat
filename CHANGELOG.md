@@ -42,8 +42,9 @@ Releases before 1.7.0 are described on the
   `SEMANTIC_LAYER_SERVER_AUTH=user` / `ANALYTICS_SERVER_AUTH=user`, gets the
   user's access token as the bearer token of every request. The OrionBelt
   Semantic Layer MCP server in `MCP_AUTH_MODE=oidc_user` then works as that
-  user end to end, down to the warehouse. The token is fetched per request,
-  so it keeps being renewed in a long chat, and no server without
+  user end to end, down to the warehouse; so do OrionBelt Analytics'
+  connections with `DB_<NAME>_AUTH=user` (2.5.0). The token is fetched per
+  request, so it keeps being renewed in a long chat, and no server without
   `auth: user` ever sees it. A sign-in that ends in the middle of an answer
   stops the tool call with "sign in again" instead of a reconnect loop. See
   "Acting as the signed-in user" in the README.
