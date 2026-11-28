@@ -3,8 +3,9 @@
 Not a test module (pytest ignores the name) — it is launched as a subprocess
 over stdio, exactly the way the app launches a real OrionBelt server. Its tools
 exist to produce the *shapes* the streaming handler has to cope with: plain
-text, structured data, binary content, and an upstream session error — plus two
-that ask the user for input through MCP elicitation.
+text, structured data, binary content, an upstream session error, a data
+source that needs the user to sign in again — plus two that ask the user for
+input through MCP elicitation.
 
 It also sends initialization instructions and publishes skills the way
 FastMCP's ``SkillsDirectoryProvider`` does: ``skill://<name>/SKILL.md`` listed
@@ -15,6 +16,7 @@ and the files themselves behind a resource template, unlisted.
 import json
 
 from mcp.server.fastmcp import Context, FastMCP
+from mcp.server.fastmcp.exceptions import ToolError
 from mcp.server.fastmcp.utilities.types import Image
 from pydantic import BaseModel, Field
 
@@ -52,6 +54,15 @@ def render_chart() -> Image:
 def flaky() -> str:
     """Return text carrying one of the app's MCP-failure phrases."""
     return "upstream failure: Session terminated by peer"
+
+
+@mcp.tool()
+def warehouse_query() -> str:
+    """Fail the way OrionBelt Analytics does when the IdP wants the user back first."""
+    raise ToolError(
+        "[DATA_SOURCE_SIGN_IN_INTERACTION_REQUIRED] The identity provider wants the "
+        "user at its sign-in page first"
+    )
 
 
 class QueryOptions(BaseModel):

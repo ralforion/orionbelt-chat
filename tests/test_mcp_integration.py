@@ -84,6 +84,16 @@ class TestRealToolResults:
         assert result.tool_name == "echo"
         assert result.call_id
         assert "hello from mcp" in result.text
+        assert not result.is_error
+
+    async def test_a_tool_error_asking_to_sign_in_again_is_recognised(self):
+        """A server's ToolError reaches the app as an error result carrying its code."""
+        from orionbelt_chat import sign_in
+
+        event, *_retries = await _run_and_collect("warehouse_query", {})
+        result = _tool_result_fields(event)
+        assert result.is_error
+        assert sign_in.sign_in_again_from(result.text, is_error=True) == sign_in.SignInAgain()
 
     async def test_structured_result(self):
         (event,) = await _run_and_collect("row_count", {"table": "orders"})
@@ -356,3 +366,53 @@ class TestServerOptOuts:
         monkeypatch.setattr(mcp_config, "config_path", lambda: config)
         async with _toolset() as toolset:
             assert mcp_servers.server_instructions([("My Own Server", toolset)]) == []
+
+
+class TestSignInAgainInTheTurn:
+    """The app stops a turn for a new sign-in only for a server acting as the user."""
+
+    @staticmethod
+    def _error(text: str):
+        from orionbelt_chat.app import ToolResult
+
+        return ToolResult(
+            call_id="c1",
+            tool_name="warehouse_query",
+            text=text,
+            binaries=[],
+            content=text,
+            is_error=True,
+        )
+
+    def test_a_server_acting_as_the_user_gets_the_message(self):
+        from unittest.mock import patch
+
+        from orionbelt_chat import app
+
+        result = self._error("[DATA_SOURCE_SIGN_IN_INTERACTION_REQUIRED] sign in again")
+        with (
+            patch.object(app, "servers_acting_as_user", return_value=frozenset({"OBA"})),
+            patch.object(app.sign_in, "sign_in_again_message", return_value="msg") as message,
+        ):
+            assert app._sign_in_again(result, "OBA") == "msg"
+            assert message.call_args.args[0] == "OBA"
+            # The same answer from a server with its own credential: not ours to fix.
+            assert app._sign_in_again(result, "Other") is None
+            assert app._sign_in_again(result, None) is None
+
+    def test_the_tools_server_is_found_by_name(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        from orionbelt_chat import app
+
+        listing = {
+            "OBA": [SimpleNamespace(name="warehouse_query")],
+            "Down": None,
+            "OBSL": [SimpleNamespace(name="list_models")],
+        }
+        with patch.object(app.cl, "user_session") as user_session:
+            user_session.get.return_value = listing
+            assert app._tool_server("warehouse_query") == "OBA"
+            assert app._tool_server("list_models") == "OBSL"
+            assert app._tool_server("missing") is None

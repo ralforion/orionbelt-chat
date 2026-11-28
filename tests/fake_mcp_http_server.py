@@ -6,7 +6,9 @@ real HTTP the way the app reaches a remote OrionBelt server in user mode.
 
 It accepts any bearer token except `REFUSED_TOKEN` and answers 401 without
 one, as a resource server does. Its `whoami` tool returns the token the
-request carried, so a test can see exactly which token reached the server.
+request carried, so a test can see exactly which token reached the server;
+`warehouse_query` fails the way OrionBelt Analytics does when the identity
+provider wants the user at its sign-in page first.
 """
 
 from __future__ import annotations
@@ -17,6 +19,7 @@ from mcp.server.auth.middleware.auth_context import get_access_token
 from mcp.server.auth.provider import AccessToken
 from mcp.server.auth.settings import AuthSettings
 from mcp.server.fastmcp import FastMCP
+from mcp.server.fastmcp.exceptions import ToolError
 
 REFUSED_TOKEN = "refused-token"
 
@@ -48,6 +51,14 @@ def build(port: int) -> FastMCP:
         """Return the bearer token this request carried."""
         access = get_access_token()
         return access.token if access is not None else ""
+
+    @mcp.tool()
+    def warehouse_query() -> str:
+        """Fail as a warehouse login does when the IdP wants the user back first."""
+        raise ToolError(
+            "[DATA_SOURCE_SIGN_IN_INTERACTION_REQUIRED] The identity provider wants "
+            "the user at its sign-in page first"
+        )
 
     return mcp
 

@@ -155,6 +155,12 @@ def servers_using_sampling() -> frozenset[str]:
     return frozenset(defn.name for defn in defs if defn.sampling)
 
 
+def servers_acting_as_user() -> frozenset[str]:
+    """Names of servers configured with `auth: user`, which get the user's token."""
+    defs, _ = load_server_defs()
+    return frozenset(defn.name for defn in defs if defn.auth == USER_AUTH)
+
+
 def servers_with_skills() -> frozenset[str]:
     """Names of servers whose `skill://` skills the agent is offered.
 

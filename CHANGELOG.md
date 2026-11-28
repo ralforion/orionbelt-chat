@@ -58,6 +58,17 @@ Releases before 1.7.0 are described on the
   scope the identity provider refuses fails only the server that needs it, and
   the server list names the reason. A sign-in problem at connect is shown
   there as what to do ("sign in again"), not as the client's error.
+- **"Sign in again" when a data source needs it.** When a server acting as
+  the user answers that the identity provider wants the user at its sign-in
+  page (`DATA_SOURCE_SIGN_IN_INTERACTION_REQUIRED` from OrionBelt Semantic
+  Layer or Analytics, or the provider's `interaction_required` /
+  `consent_required`), the chat stops the answer instead of letting the model
+  retry, and offers a link. It ends the sign-in and signs the user in again
+  through the provider's page (`prompt=login`, or `prompt=consent`), with
+  Entra ID's claims challenge when Analytics passed one on. The link works
+  once, for ten minutes, and only in the browser that showed it. The same
+  answer from a server with its own credential (a BI token) is left to the
+  model: a new sign-in to the chat would not change it.
 
 ### Dependencies
 - `pyjwt[crypto]` is now a direct dependency (it already came with Chainlit;
