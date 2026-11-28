@@ -792,23 +792,30 @@ class TokenStore:
         sign_in = self.get(handle)
         if sign_in is None or handle is None:
             raise SignInEndedError("this sign-in is not known here")
-        if not self._fresh(sign_in.tokens):
-            async with sign_in.lock:
-                # Another task may have renewed it, or ended it, while this one waited.
-                if not sign_in.ended and not self._fresh(sign_in.tokens):
-                    await self._renew(handle, sign_in)
-                self._check_live(handle, sign_in)
-        if scope is None:
-            return sign_in.tokens.access_token
-        held = sign_in.scoped.get(scope)
-        if held is not None and self._fresh(held):
-            return held.access_token
+        if self._fresh(sign_in.tokens):
+            if scope is None:
+                return sign_in.tokens.access_token
+            held = sign_in.scoped.get(scope)
+            if held is not None and self._fresh(held):
+                return held.access_token
         async with sign_in.lock:
+            # Another task may have renewed it, or ended it, while this one waited.
             self._check_live(handle, sign_in)
+            if not self._fresh(sign_in.tokens):
+                await self._renew(handle, sign_in)
+                self._check_live(handle, sign_in)
+            if scope is None:
+                return sign_in.tokens.access_token
             held = sign_in.scoped.get(scope)
             if held is None or not self._fresh(held):
                 await self._renew_scoped(handle, sign_in, scope)
-            self._check_live(handle, sign_in)
+                self._check_live(handle, sign_in)
+                # While its renewal waits for the IdP's keys, the sign-in stands
+                # on its old token, which may have run out during that request.
+                if sign_in.tokens.expires_at <= self._clock():
+                    raise IdpUnavailableError(
+                        "the sign-in's token expired and the IdP cannot be reached"
+                    )
             return sign_in.scoped[scope].access_token
 
     def _check_live(self, handle: str, sign_in: SignIn) -> None:
@@ -835,9 +842,9 @@ class TokenStore:
             if e.error == "invalid_grant":
                 # Either the refresh token is spent, and the sign-in with it, or
                 # only this scope is refused: Entra ID answers a missing consent
-                # this way. A plain renewal tells them apart, and ends the
-                # sign-in in the first case.
-                await self._renew(handle, sign_in)
+                # this way. A plain refresh with the same token tells them apart,
+                # and ends the sign-in in the first case.
+                await self._renew(handle, sign_in, refresh=True)
                 self._check_live(handle, sign_in)
             raise ScopeRefusedError(scope, str(e)) from e
         except IdpUnavailableError:
@@ -866,14 +873,16 @@ class TokenStore:
             renewed, refresh_token=None, refresh_expires_at=None, id_token=None
         )
 
-    async def _renew(self, handle: str, sign_in: SignIn) -> None:
+    async def _renew(self, handle: str, sign_in: SignIn, *, refresh: bool = False) -> None:
         """Replace the sign-in's tokens with checked new ones, or end it.
 
         Returns with the old tokens in place, still valid, when the IdP cannot
         be reached; raises `IdpUnavailableError` when they have expired too.
+        Tokens already waiting are checked again rather than renewed, unless
+        `refresh` asks the token endpoint regardless.
         """
         now = self._clock()
-        if sign_in.pending is None or not self._fresh(sign_in.pending):
+        if refresh or sign_in.pending is None or not self._fresh(sign_in.pending):
             # Renew from the newest refresh token: the waiting tokens' when a
             # renewal is already waiting, since it spent the old one.
             source = sign_in.pending or sign_in.tokens
