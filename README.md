@@ -665,7 +665,8 @@ How it behaves:
   or a consent, which only the provider's sign-in page can give. The servers
   say so (`DATA_SOURCE_SIGN_IN_INTERACTION_REQUIRED`, or the provider's own
   `interaction_required` / `consent_required`). The chat then stops the
-  answer, since retrying cannot help, and offers a **Sign in again** link. It
+  answer and cancels any other tool still running, since retrying cannot
+  help, and offers a **Sign in again** link. It
   ends the current sign-in and goes through the provider's page
   (`prompt=login`, or `prompt=consent`), passing on Entra ID's claims
   challenge when the server sent one. The link works once, for ten minutes,

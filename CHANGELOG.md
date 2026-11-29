@@ -63,7 +63,7 @@ Releases before 1.7.0 are described on the
   page (`DATA_SOURCE_SIGN_IN_INTERACTION_REQUIRED` from OrionBelt Semantic
   Layer or Analytics, or the provider's `interaction_required` /
   `consent_required`), the chat stops the answer instead of letting the model
-  retry, and offers a link. It ends the sign-in and signs the user in again
+  retry, cancels any other tool still running, and offers a link. It ends the sign-in and signs the user in again
   through the provider's page (`prompt=login`, or `prompt=consent`), with
   Entra ID's claims challenge when Analytics passed one on. The link works
   once, for ten minutes, and only in the browser that showed it. The same

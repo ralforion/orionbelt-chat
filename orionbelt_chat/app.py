@@ -1109,6 +1109,16 @@ def _tool_server(tool_name: str | None) -> str | None:
     return None
 
 
+class _SignInAgainError(Exception):
+    """Ends a turn's tool calls when a server needs the user to sign in again.
+
+    Raised out of the tool-event stream rather than broken out of it: Pydantic
+    AI runs a stream left with `break` to its end, so the turn would wait on
+    every other tool still in flight. Closed by an exception, the stream
+    cancels them.
+    """
+
+
 def _sign_in_again(result: ToolResult, server: str | None) -> str | None:
     """What to tell the user when `server` needs them to sign in again, else None.
 
@@ -1564,7 +1574,7 @@ async def on_message(message: cl.Message, *, _retried: bool = False):
                                         tool_steps.clear()
                                         cl.user_session.set("active_tool_step_id", None)
                                         sign_in_again_msg = again_msg
-                                        break
+                                        raise _SignInAgainError
 
                                     if _signals_session_loss(tool_result):
                                         logger.warning(
@@ -1607,13 +1617,17 @@ async def on_message(message: cl.Message, *, _retried: bool = False):
                                                     mime=binary.media_type,
                                                 )
                                             )
+                    except _SignInAgainError:
+                        logger.info("Tool calls stopped for a new sign-in.")
                     except TimeoutError:
                         logger.warning("Tool call timed out after %ds", TOOL_CALL_TIMEOUT)
                         for call_id, step in list(tool_steps.items()):
                             step.output = "Timed out"
                             await step.update()
                         tool_steps.clear()
-                        needs_reconnect = True
+                        # A tool slow to unwind from the stop can run into the
+                        # timeout; reconnecting would run the turn again.
+                        needs_reconnect = sign_in_again_msg is None
                         break
                     except Exception as tool_err:
                         logger.warning("Tool execution error: %s", tool_err)
@@ -1670,7 +1684,9 @@ async def on_message(message: cl.Message, *, _retried: bool = False):
                 return
 
         # ── Chart rendering (before response) ──────────────────
-        if result_messages and not needs_reconnect:
+        # Not for a turn stopped for a new sign-in: a chart no server renders
+        # reads as a stale session, which reconnects and runs the turn again.
+        if result_messages and not needs_reconnect and sign_in_again_msg is None:
             current_agent = cl.user_session.get("agent") or agent
             mcp_servers = [s for s in current_agent.toolsets if hasattr(s, "read_resource")]
             logger.info(

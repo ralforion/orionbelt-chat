@@ -4,8 +4,8 @@ Not a test module (pytest ignores the name) — it is launched as a subprocess
 over stdio, exactly the way the app launches a real OrionBelt server. Its tools
 exist to produce the *shapes* the streaming handler has to cope with: plain
 text, structured data, binary content, an upstream session error, a data
-source that needs the user to sign in again — plus two that ask the user for
-input through MCP elicitation.
+source that needs the user to sign in again, a query that never finishes —
+plus two that ask the user for input through MCP elicitation.
 
 It also sends initialization instructions and publishes skills the way
 FastMCP's ``SkillsDirectoryProvider`` does: ``skill://<name>/SKILL.md`` listed
@@ -13,6 +13,7 @@ with the skill's description, ``skill://<name>/_manifest`` naming its files,
 and the files themselves behind a resource template, unlisted.
 """
 
+import asyncio
 import json
 
 from mcp.server.fastmcp import Context, FastMCP
@@ -63,6 +64,13 @@ def warehouse_query() -> str:
         "[DATA_SOURCE_SIGN_IN_INTERACTION_REQUIRED] The identity provider wants the "
         "user at its sign-in page first"
     )
+
+
+@mcp.tool()
+async def slow_query() -> str:
+    """Run far longer than a turn may wait for it."""
+    await asyncio.sleep(3600)
+    return "late"
 
 
 class QueryOptions(BaseModel):

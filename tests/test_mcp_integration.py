@@ -10,8 +10,12 @@ No API key and no network: ``FunctionModel`` scripts the LLM side, so the only
 subprocess is the fake MCP server in ``fake_mcp_server.py``.
 """
 
+import asyncio
 import sys
+import time
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
 
 from pydantic_ai import Agent
 from pydantic_ai.mcp import MCPToolset, StdioTransport
@@ -19,11 +23,16 @@ from pydantic_ai.messages import (
     FunctionToolCallEvent,
     FunctionToolResultEvent,
     ModelMessage,
+    ModelRequest,
     ModelResponse,
+    RetryPromptPart,
     TextPart,
     ToolCallPart,
+    ToolReturnPart,
+    UserPromptPart,
 )
-from pydantic_ai.models.function import AgentInfo, FunctionModel
+from pydantic_ai.models.function import AgentInfo, DeltaToolCall, FunctionModel
+from pydantic_ai.toolsets import FunctionToolset
 
 from orionbelt_chat.app import _MCP_ERROR_PHRASES, _tool_result_fields
 
@@ -416,3 +425,162 @@ class TestSignInAgainInTheTurn:
             assert app._tool_server("warehouse_query") == "OBA"
             assert app._tool_server("list_models") == "OBSL"
             assert app._tool_server("missing") is None
+
+
+class TestSignInAgainEndsTheTurn:
+    """Through the real `on_message`: the turn ends at the answer asking for a sign-in.
+
+    `warehouse_query` on the fake stdio server answers the way OrionBelt Analytics
+    does; a local tool can be in flight beside it, and a chart can sit in the
+    history. Nothing may carry the turn on: no reconnect, no second model request.
+    """
+
+    SIGN_IN_AGAIN = "**Warehouse** needs you to sign in again"
+
+    @staticmethod
+    def _model(*tools: str) -> tuple[FunctionModel, list]:
+        """Calls every tool in one response, then answers; and the requests it got."""
+        requests: list = []
+
+        async def stream_fn(messages: list[ModelMessage], info: AgentInfo):
+            requests.append(messages)
+            last = messages[-1]
+            if any(isinstance(p, ToolReturnPart | RetryPromptPart) for p in last.parts):
+                yield "the model saw the error"
+            else:
+                yield {i: DeltaToolCall(name=t, json_args="{}") for i, t in enumerate(tools)}
+
+        return FunctionModel(stream_function=stream_fn), requests
+
+    async def _turn(self, agent: Agent, *, history: list | None = None, timeout: float = 30):
+        sent: list = []
+
+        class FakeMessage:
+            def __init__(self, content="", elements=None, **_kwargs):
+                self.content = content
+                self.elements = elements or []
+
+            async def send(self):
+                sent.append(self)
+                return self
+
+        class FakeStep:
+            def __init__(self, name="", **_kwargs):
+                self.name, self.id = name, f"step-{name}"
+                self.input = self.output = ""
+
+            async def send(self):
+                return self
+
+            async def update(self):
+                return self
+
+        store: dict = {
+            "agent": agent,
+            "provider": "openrouter",
+            "model": "m",
+            "pydantic_history": history or [],
+            "mcp_tools": {
+                "Warehouse": [SimpleNamespace(name="warehouse_query")],
+                "Local": [SimpleNamespace(name="slow_lookup")],
+            },
+        }
+        mocks = SimpleNamespace(
+            full_reconnect=AsyncMock(return_value=True),
+            reconnect=AsyncMock(return_value=True),
+            render_chart=AsyncMock(return_value=None),
+        )
+        from orionbelt_chat import app
+
+        with (
+            patch.object(app.cl, "user_session") as user_session,
+            patch.object(app.cl, "Message", FakeMessage),
+            patch.object(app.cl, "Step", FakeStep),
+            patch.object(app, "local_steps", SimpleNamespace(get=lambda: [])),
+            patch.object(app, "_collect_uploads", AsyncMock(return_value="go")),
+            patch.object(app, "_full_reconnect_mcp", mocks.full_reconnect),
+            patch.object(app, "_reconnect_mcp", mocks.reconnect),
+            patch.object(app, "render_chart_if_present", mocks.render_chart),
+            patch.object(app, "servers_acting_as_user", return_value=frozenset({"Warehouse"})),
+            patch.object(app.sign_in, "sign_in_again_message", return_value=self.SIGN_IN_AGAIN),
+            patch.object(app, "TOOL_CALL_TIMEOUT", timeout),
+        ):
+            user_session.set.side_effect = store.__setitem__
+            user_session.get.side_effect = lambda k, d=None: store.get(k, d)
+            await asyncio.wait_for(app.on_message(SimpleNamespace(content="go")), TIMEOUT)
+        mocks.answers = [m.content for m in sent]
+        mocks.history = store["pydantic_history"]
+        return mocks
+
+    def _assert_ended_here(self, turn, requests) -> None:
+        assert len(requests) == 1, "the model must not be asked again"
+        turn.full_reconnect.assert_not_awaited()
+        turn.reconnect.assert_not_awaited()
+        assert any(self.SIGN_IN_AGAIN in a for a in turn.answers)
+        assert not any("the model saw the error" in a for a in turn.answers)
+
+    async def test_a_tool_still_running_is_cancelled_not_waited_for(self):
+        cancelled = asyncio.Event()
+
+        async def slow_lookup() -> str:
+            """Take far longer than the turn may wait."""
+            try:
+                await asyncio.sleep(3600)
+            except asyncio.CancelledError:
+                cancelled.set()
+                raise
+            return "late"
+
+        model, requests = self._model("warehouse_query", "slow_lookup")
+        agent = Agent(model=model, toolsets=[_toolset(), FunctionToolset([slow_lookup])])
+        started = time.monotonic()
+        turn = await self._turn(agent, timeout=10)
+
+        # Left running, it would hold the turn until the tool-call timeout,
+        # which reconnects and asks the model again.
+        assert time.monotonic() - started < 10
+        assert cancelled.is_set()
+        self._assert_ended_here(turn, requests)
+        assert turn.history == [], "a turn stopped mid-call is not kept"
+
+    async def test_a_server_tool_still_running_is_not_waited_for(self):
+        model, requests = self._model("warehouse_query", "slow_query")
+        started = time.monotonic()
+        turn = await self._turn(Agent(model=model, toolsets=[_toolset()]), timeout=10)
+
+        assert time.monotonic() - started < 10
+        self._assert_ended_here(turn, requests)
+
+    async def test_a_timeout_while_a_tool_unwinds_does_not_retry_the_turn(self):
+        async def slow_lookup() -> str:
+            """Outlast the tool-call timeout even while being cancelled."""
+            try:
+                await asyncio.sleep(3600)
+            except asyncio.CancelledError:
+                await asyncio.sleep(3)
+                raise
+            return "late"
+
+        model, requests = self._model("warehouse_query", "slow_lookup")
+        agent = Agent(model=model, toolsets=[_toolset(), FunctionToolset([slow_lookup])])
+        turn = await self._turn(agent, timeout=1.5)
+
+        self._assert_ended_here(turn, requests)
+
+    async def test_a_chart_in_the_history_is_not_recovered(self):
+        # Every server failing to render a chart reads as a stale session: the
+        # app reconnects and runs the message again. Not for a turn that stopped.
+        history = [
+            ModelRequest(parts=[UserPromptPart("chart please")]),
+            ModelResponse(parts=[ToolCallPart("render_chart", {}, tool_call_id="old")]),
+            ModelRequest(
+                parts=[ToolReturnPart("render_chart", "ui://charts/old-1", tool_call_id="old")]
+            ),
+            ModelResponse(parts=[TextPart("Here it is.")]),
+        ]
+        model, requests = self._model("warehouse_query")
+        turn = await self._turn(Agent(model=model, toolsets=[_toolset()]), history=history)
+
+        self._assert_ended_here(turn, requests)
+        turn.render_chart.assert_not_awaited()
+        assert turn.history == history, "a turn stopped mid-call is not kept"
