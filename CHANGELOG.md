@@ -9,13 +9,19 @@ Releases before 1.7.0 are described on the
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-11-29
+
 ### Added
 - **Sign-in with OpenID Connect (SSO).** Set `OIDC_ISSUER`, `OIDC_CLIENT_ID`
   and a client secret, and users sign in with Keycloak, Entra ID, Okta or any
   other OIDC provider before the chat opens. `OIDC_ALLOWED_ROLES` limits it to
   users holding one of the named roles or groups. Keycloak realm roles are
   read from `realm_access.roles` without any mapper. Off by default: without
-  `OIDC_ISSUER` nothing changes. See "Sign-in (SSO)" in the README.
+  `OIDC_ISSUER` nothing changes. Tested end to end with Keycloak; what Entra
+  ID and Okta do differently is covered by tests and by the README's notes
+  on each. Sign-ins live in the chat's memory, so a restart signs everyone
+  out, and several replicas need sticky sessions. See "Sign-in (SSO)" in the
+  README. (#113)
 - **The identity provider stays in charge of a sign-in.** Chainlit's session
   cookie lasts 15 days. The chat checks the sign-in on every request Chainlit
   authenticates (HTTP routes and websocket connections), at every new chat and
@@ -26,17 +32,17 @@ Releases before 1.7.0 are described on the
   of their role at the IdP no longer keeps access until the cookie runs out.
   New tokens that cannot be checked because the IdP's signing keys are out of
   reach are held unused until they can be, so a key outage does not end the
-  sign-in. Signing out revokes the
-  tokens at the IdP and ends the sign-in on the server, so a copy of the
-  cookie kept from before is refused.
-- `OIDC_CLIENT_AUTH`: `client_secret_post` (default) or `client_secret_basic`,
-  for identity providers that register a client for HTTP Basic only (Okta's
-  default).
+  sign-in. Signing out revokes the tokens at the IdP and ends the sign-in on
+  the server, so a copy of the cookie kept from before is refused. (#113)
 - **Tokens stay on the server.** The browser's session cookie, signed but not
   encrypted, carries only a random handle to the sign-in, never a token.
   Chainlit's built-in Azure provider puts the refresh token in that cookie,
   and its Keycloak provider keeps it on an object every login shares; neither
-  is used.
+  is used. (#113)
+- **The client secret can go over HTTP Basic.** `OIDC_CLIENT_AUTH` is
+  `client_secret_post` (the default) or `client_secret_basic`, as the client
+  is registered at the identity provider; Okta registers clients for Basic by
+  default. (#113)
 - **MCP servers can act as the signed-in user.** With sign-in on, a server
   marked `auth: user` in `mcp_servers.yaml`, or a built-in one with
   `SEMANTIC_LAYER_SERVER_AUTH=user` / `ANALYTICS_SERVER_AUTH=user`, gets the
@@ -47,32 +53,40 @@ Releases before 1.7.0 are described on the
   request, so it keeps being renewed in a long chat, and no server without
   `auth: user` ever sees it. A sign-in that ends in the middle of an answer
   stops the tool call with "sign in again" instead of a reconnect loop. See
-  "Acting as the signed-in user" in the README.
+  "Acting as the signed-in user" in the README. (#114)
 - **A token per MCP server.** `scope:` next to `auth: user` in
-  `mcp_servers.yaml`, or `ANALYTICS_SERVER_SCOPE` / `SEMANTIC_LAYER_SERVER_SCOPE`,
-  sends that server a token for the scope alone instead of the sign-in's own.
-  The chat asks for it with the sign-in's refresh token and renews it the same
-  way, so each server holds a token only it accepts. Entra ID, which issues a
-  token for one API at a time, can now serve more than one server; on
-  Keycloak each scope is an optional client scope with an Audience mapper. A
-  scope the identity provider refuses fails only the server that needs it, and
-  the server list names the reason. A sign-in problem at connect is shown
-  there as what to do ("sign in again"), not as the client's error.
+  `mcp_servers.yaml`, or `ANALYTICS_SERVER_SCOPE` /
+  `SEMANTIC_LAYER_SERVER_SCOPE`, sends that server a token for the scope
+  alone instead of the sign-in's own. The chat asks for it with the sign-in's
+  refresh token and renews it the same way, so each server holds a token
+  only it accepts. Entra ID, which issues a token for one API at a time, can
+  now serve more than one server; on Keycloak each scope is an optional
+  client scope with an Audience mapper. A scope the identity provider
+  refuses fails only the server that needs it, and the server list names
+  the reason. A sign-in problem at connect is shown there as what to do
+  ("sign in again"), not as the client's error. (#115)
 - **"Sign in again" when a data source needs it.** When a server acting as
   the user answers that the identity provider wants the user at its sign-in
   page (`DATA_SOURCE_SIGN_IN_INTERACTION_REQUIRED` from OrionBelt Semantic
   Layer or Analytics, or the provider's `interaction_required` /
   `consent_required`), the chat stops the answer instead of letting the model
-  retry, cancels any other tool still running, and offers a link. It ends the sign-in and signs the user in again
-  through the provider's page (`prompt=login`, or `prompt=consent`), with
-  Entra ID's claims challenge when Analytics passed one on. The link works
-  once, for ten minutes, and only in the browser that showed it. The same
-  answer from a server with its own credential (a BI token) is left to the
-  model: a new sign-in to the chat would not change it.
+  retry, cancels any other tool still running, and offers a link. It ends
+  the sign-in and signs the user in again through the provider's page
+  (`prompt=login`, or `prompt=consent`), with Entra ID's claims challenge
+  when Analytics passed one on. The link works once, for ten minutes, and
+  only in the browser that showed it. The same answer from a server with its
+  own credential (a BI token) is left to the model: a new sign-in to the
+  chat would not change it. (#116)
 
 ### Dependencies
 - `pyjwt[crypto]` is now a direct dependency (it already came with Chainlit;
   the `crypto` extra checks RS256/ES256 signatures). No new packages ship.
+  (#113)
+- `pydantic-ai` 2.71.0 and `pydantic-settings` 2.16.3. (#111)
+
+### Internal
+- Dev and CI tooling: `ruff` 0.17.6, `types-pyyaml` 6.0.12.20261113 and
+  `astral-sh/setup-uv` 10.4.0. (#110, #111, #112)
 
 ## [1.7.1] - 2026-11-16
 
@@ -167,6 +181,7 @@ Releases before 1.7.0 are described on the
   4.8.0, `docker/setup-qemu-action` 4.3.0, and other Actions updates. (#70,
   #74, #76, #81, #84, #90, #96, #97, #98, #100, #101)
 
-[Unreleased]: https://github.com/ralforion/orionbelt-chat/compare/v1.7.1...HEAD
+[Unreleased]: https://github.com/ralforion/orionbelt-chat/compare/v1.8.0...HEAD
+[1.8.0]: https://github.com/ralforion/orionbelt-chat/releases/tag/v1.8.0
 [1.7.1]: https://github.com/ralforion/orionbelt-chat/releases/tag/v1.7.1
 [1.7.0]: https://github.com/ralforion/orionbelt-chat/releases/tag/v1.7.0
