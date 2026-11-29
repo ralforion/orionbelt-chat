@@ -44,6 +44,7 @@ from orionbelt_chat.mcp_servers import (
     get_mcp_servers_named,
     get_sampling_model_label,
     server_instructions,
+    servers_acting_as_user,
     servers_using_sampling,
     servers_with_skills,
 )
@@ -151,6 +152,8 @@ class ToolResult(NamedTuple):
     #: What the tool attached for the app, not the model — the skill tools put
     #: their outcome here (see `skills.SKILL_OUTCOME`).
     metadata: Any = None
+    #: The tool failed: its text is the server's error, handed back to the model.
+    is_error: bool = False
 
 
 def _tool_result_fields(event: FunctionToolResultEvent) -> ToolResult:
@@ -174,6 +177,9 @@ def _tool_result_fields(event: FunctionToolResultEvent) -> ToolResult:
         # image, say) still logs and displays as something.
         content=text or str(part.content),
         metadata=getattr(part, "metadata", None),
+        # A tool's error comes back as its result with this outcome (Pydantic
+        # AI 2.x); `denied` and `interrupted` are the app's doing, not the tool's.
+        is_error=getattr(part, "outcome", "success") in ("retried", "failed"),
     )
 
 
@@ -1095,6 +1101,40 @@ def _signals_session_loss(result: ToolResult) -> bool:
     return any(phrase in result.content for phrase in _MCP_ERROR_PHRASES)
 
 
+def _tool_server(tool_name: str | None) -> str | None:
+    """The connected server offering `tool_name`, from the session's tool listing."""
+    for server, tools in (cl.user_session.get("mcp_tools") or {}).items():
+        if tools and any(getattr(tool, "name", None) == tool_name for tool in tools):
+            return server
+    return None
+
+
+class _SignInAgainError(Exception):
+    """Ends a turn's tool calls when a server needs the user to sign in again.
+
+    Raised out of the tool-event stream rather than broken out of it: Pydantic
+    AI runs a stream left with `break` to its end, so the turn would wait on
+    every other tool still in flight. Closed by an exception, the stream
+    cancels them.
+    """
+
+
+def _sign_in_again(result: ToolResult, server: str | None) -> str | None:
+    """What to tell the user when `server` needs them to sign in again, else None.
+
+    Only for a server acting as the user: signing in to the chat again is
+    what it needs. Any other server saying the same means its own credential
+    (a BI token, say), which a new sign-in here would not change.
+    """
+    if server is None:
+        return None
+    # The text first: it is cheap, and every tool result passes through here.
+    again = sign_in.sign_in_again_from(result.text or result.content, is_error=result.is_error)
+    if again is None or server not in servers_acting_as_user():
+        return None
+    return sign_in.sign_in_again_message(server, again)
+
+
 def _in_configured_order(
     servers: list[tuple[str, Any]], configured: list[str]
 ) -> list[tuple[str, Any]]:
@@ -1365,6 +1405,8 @@ async def on_message(message: cl.Message, *, _retried: bool = False):
     chart_elements: list = []
     fallback_images: list = []
     needs_reconnect = False
+    # Set when a server acting as the user needs a new sign-in: the turn stops.
+    sign_in_again_msg: str | None = None
     # AI Act Art. 50(2): one provenance record per turn, shared by every
     # output channel so the same payload always marks identically (the
     # download dedup below compares marked bytes).
@@ -1512,6 +1554,28 @@ async def on_message(message: cl.Message, *, _retried: bool = False):
                                         result_content[:200],
                                     )
 
+                                    again_msg = _sign_in_again(
+                                        tool_result, _tool_server(tool_result.tool_name)
+                                    )
+                                    if again_msg is not None:
+                                        # Retrying cannot help, and neither can the
+                                        # model: only the IdP's sign-in page can.
+                                        logger.warning(
+                                            "Tool %s needs the user to sign in again",
+                                            tool_result.tool_name,
+                                        )
+                                        step = tool_steps.pop(call_id, None)  # type: ignore[arg-type]
+                                        if step:
+                                            step.output = result_content
+                                            await step.update()
+                                        for s in tool_steps.values():
+                                            s.output = "Cancelled (sign in again)"
+                                            await s.update()
+                                        tool_steps.clear()
+                                        cl.user_session.set("active_tool_step_id", None)
+                                        sign_in_again_msg = again_msg
+                                        raise _SignInAgainError
+
                                     if _signals_session_loss(tool_result):
                                         logger.warning(
                                             "MCP session error detected in tool result — will reconnect: %s",
@@ -1553,13 +1617,17 @@ async def on_message(message: cl.Message, *, _retried: bool = False):
                                                     mime=binary.media_type,
                                                 )
                                             )
+                    except _SignInAgainError:
+                        logger.info("Tool calls stopped for a new sign-in.")
                     except TimeoutError:
                         logger.warning("Tool call timed out after %ds", TOOL_CALL_TIMEOUT)
                         for call_id, step in list(tool_steps.items()):
                             step.output = "Timed out"
                             await step.update()
                         tool_steps.clear()
-                        needs_reconnect = True
+                        # A tool slow to unwind from the stop can run into the
+                        # timeout; reconnecting would run the turn again.
+                        needs_reconnect = sign_in_again_msg is None
                         break
                     except Exception as tool_err:
                         logger.warning("Tool execution error: %s", tool_err)
@@ -1579,7 +1647,7 @@ async def on_message(message: cl.Message, *, _retried: bool = False):
                         break
                     logger.info("Tool calls complete.")
 
-                if needs_reconnect:
+                if needs_reconnect or sign_in_again_msg is not None:
                     break
 
             # Capture full message history while the run context is still open.
@@ -1603,6 +1671,9 @@ async def on_message(message: cl.Message, *, _retried: bool = False):
             "Agent context closed. needs_reconnect=%s, _retried=%s", needs_reconnect, _retried
         )
 
+        if sign_in_again_msg is not None:
+            text_parts.append(f"\n\n{sign_in_again_msg}")
+
         if needs_reconnect:
             logger.info("Triggering full MCP reconnection …")
             reconnected = await _full_reconnect_mcp()
@@ -1613,7 +1684,9 @@ async def on_message(message: cl.Message, *, _retried: bool = False):
                 return
 
         # ── Chart rendering (before response) ──────────────────
-        if result_messages and not needs_reconnect:
+        # Not for a turn stopped for a new sign-in: a chart no server renders
+        # reads as a stale session, which reconnects and runs the turn again.
+        if result_messages and not needs_reconnect and sign_in_again_msg is None:
             current_agent = cl.user_session.get("agent") or agent
             mcp_servers = [s for s in current_agent.toolsets if hasattr(s, "read_resource")]
             logger.info(
@@ -1683,7 +1756,8 @@ async def on_message(message: cl.Message, *, _retried: bool = False):
         # Save message history for next turn — skip when the run was
         # interrupted by a session error to avoid persisting incomplete
         # tool calls that would block the next turn.
-        if result_messages is not None and not needs_reconnect:
+        # Nor when it stopped for a new sign-in: its tool calls have no results.
+        if result_messages is not None and not needs_reconnect and sign_in_again_msg is None:
             cl.user_session.set("pydantic_history", result_messages)
 
         if chart_elements:

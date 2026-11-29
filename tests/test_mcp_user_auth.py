@@ -201,6 +201,31 @@ class TestTokenPerServer:
 
 
 class TestAgentRun:
+    async def _results(self, toolset, tool: str) -> list[FunctionToolResultEvent]:
+        agent = Agent(model=_script_one_call(tool, {}), toolsets=[toolset])
+        results: list[FunctionToolResultEvent] = []
+        async with agent:
+            async with agent.iter("go") as run:
+                async for node in run:
+                    if Agent.is_call_tools_node(node):
+                        async with node.stream(run.ctx) as stream:
+                            async for event in stream:
+                                if isinstance(event, FunctionToolResultEvent):
+                                    results.append(event)
+        return results
+
+    async def test_a_server_needing_a_new_sign_in_is_recognised(self, server_url, signed_in):
+        """The shape the chat sees when the server's warehouse wants the user back."""
+        from orionbelt_chat.app import _tool_result_fields
+
+        store, handle = signed_in
+        toolset = _as_user(server_url, SignInBearerAuth(store, handle))
+        first, *_ = await self._results(toolset, "warehouse_query")
+        result = _tool_result_fields(first)
+        assert result.is_error
+        again = sign_in.sign_in_again_from(result.text, is_error=result.is_error)
+        assert again == sign_in.SignInAgain()
+
     async def test_an_agent_turn_calls_the_server_as_the_user(self, server_url, signed_in):
         """The path the chat takes: the model calls the tool, the result comes back."""
         store, handle = signed_in

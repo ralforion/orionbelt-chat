@@ -339,3 +339,178 @@ class TestDiscoveryAtStartup:
         await sign_in._state.discovery_task
         assert sign_in._state.client.discovered is None
         assert "cannot work" in caplog.text
+
+
+# What the servers answer, as they word it (OrionBelt Semantic Layer MCP 3.2,
+# OrionBelt Analytics 2.5).
+OBSL_API_INTERACTION = (
+    "The identity provider wants you to sign in again (MFA or conditional access) "
+    "(403 DATA_SOURCE_SIGN_IN_INTERACTION_REQUIRED): AADSTS50076 — sign in again "
+    "in your MCP client; retrying will not help"
+)
+OBSL_EXCHANGE_CONSENT = (
+    "Your sign-in could not be exchanged for an OBSL token (the identity provider "
+    "answered consent_required: AADSTS65001): consent is missing for this server's "
+    "permission on OBSL: sign in again in your MCP client and consent, or ask an "
+    "administrator to grant it."
+)
+OBA_TOOL_ERROR = (
+    "[DATA_SOURCE_SIGN_IN_INTERACTION_REQUIRED] The identity provider wants the user "
+    "at its sign-in page first"
+)
+CLAIMS = '{"access_token":{"capolids":{"essential":true,"values":["c1a"]}}}'
+
+
+def _oba_connect_answer(code: str, claims: str | None = None) -> str:
+    answer = {
+        "success": False,
+        "error": "Logging in to finance as you failed",
+        "error_type": "data_source_sign_in",
+        "suggestions": ["Sign in again in your MCP client"],
+        "code": code,
+    }
+    if claims is not None:
+        answer["claims"] = claims
+    return json.dumps(answer)
+
+
+class TestSignInAgainFrom:
+    """Which tool results mean the IdP wants the user at its sign-in page."""
+
+    @pytest.mark.parametrize(
+        ("text", "prompt"),
+        [
+            (OBSL_API_INTERACTION, "login"),
+            (OBSL_EXCHANGE_CONSENT, "consent"),
+            (OBA_TOOL_ERROR, "login"),
+        ],
+    )
+    def test_a_tool_error_saying_so(self, text, prompt):
+        assert sign_in.sign_in_again_from(text, is_error=True) == sign_in.SignInAgain(prompt)
+
+    def test_analytics_connect_answer_carries_entras_claims_challenge(self):
+        text = _oba_connect_answer(sign_in.INTERACTION_REQUIRED, CLAIMS)
+        again = sign_in.sign_in_again_from(text, is_error=False)
+        assert again == sign_in.SignInAgain("login", CLAIMS)
+
+    @pytest.mark.parametrize("claims", ["not json", '["a list"]', "{" + "x" * 5000 + "}"])
+    def test_a_claims_challenge_that_is_no_json_object_is_dropped(self, claims):
+        text = _oba_connect_answer(sign_in.INTERACTION_REQUIRED, claims)
+        assert sign_in.sign_in_again_from(text, is_error=False) == sign_in.SignInAgain("login")
+
+    @pytest.mark.parametrize(
+        ("text", "is_error"),
+        [
+            # Other sign-in answers: the model passes on the server's advice.
+            (_oba_connect_answer("DATA_SOURCE_SIGN_IN_REFUSED"), False),
+            ("[DATA_SOURCE_SIGN_IN_UNAVAILABLE] try again shortly", True),
+            ("[SIGN_IN_REQUIRED] connect with the identity provider's token", True),
+            # A result that is no error may mention it as data.
+            ('{"columns": ["login_required", "region"]}', False),
+            ("users with interaction_required set: 3", False),
+            # Only whole words.
+            ("no_interaction_required_here", True),
+        ],
+    )
+    def test_anything_else(self, text, is_error):
+        assert sign_in.sign_in_again_from(text, is_error=is_error) is None
+
+
+class TestSignInAgain:
+    """The link signs the same browser's user in again through the IdP's page."""
+
+    async def _session(self, chat, idp, user=ALICE) -> str:
+        import chainlit as cl
+
+        await _log_in(chat, idp, user)
+        claims = _session_user(chat)
+        init_http_context(
+            user=cl.User(identifier=claims["identifier"], metadata=claims["metadata"]),
+            auth_token=get_token_from_cookies(dict(chat.cookies)),
+        )
+        return claims["metadata"][sign_in.SESSION_KEY]
+
+    @staticmethod
+    def _link(message: str) -> str:
+        return message.split("](", 1)[1].split(")", 1)[0]
+
+    @staticmethod
+    def _params(response: httpx.Response) -> dict[str, str]:
+        assert response.status_code in (302, 307), response.text
+        return {k: v[0] for k, v in parse_qs(urlsplit(response.headers["location"]).query).items()}
+
+    async def test_the_link_asks_for_the_sign_in_page_and_ends_the_old_sign_in(self, chat, idp):
+        handle = await self._session(chat, idp)
+        refresh = sign_in._state.store.get(handle).tokens.refresh_token
+        message = sign_in.sign_in_again_message("OrionBelt Analytics", sign_in.SignInAgain())
+        assert message.startswith("**OrionBelt Analytics** needs you to sign in again")
+        params = self._params(await chat.get(self._link(message)))
+        assert params["prompt"] == "login"
+        assert "claims" not in params
+        # Everything else is Chainlit's own redirect.
+        assert params["redirect_uri"] == CHAT + "/auth/oauth/SSO/callback"
+        assert params["scope"] == "openid profile email"
+        assert sign_in._state.store.get(handle) is None
+        assert refresh in idp.revoked
+
+    async def test_the_new_sign_in_completes_as_any_other(self, chat, idp):
+        await self._session(chat, idp)
+        message = sign_in.sign_in_again_message("S", sign_in.SignInAgain())
+        params = self._params(await chat.get(self._link(message)))
+        code = idp.authorize(ALICE, params["redirect_uri"])
+        done = await chat.get(
+            "/auth/oauth/SSO/callback", params={"code": code, "state": params["state"]}
+        )
+        assert done.status_code in (302, 307), done.text
+        new_handle = _session_user(chat)["metadata"][sign_in.SESSION_KEY]
+        assert sign_in._state.store.get(new_handle) is not None
+
+    async def test_entras_claims_challenge_and_a_consent(self, chat, idp):
+        await self._session(chat, idp)
+        again = sign_in.SignInAgain("consent", CLAIMS)
+        params = self._params(await chat.get(self._link(sign_in.sign_in_again_message("S", again))))
+        assert (params["prompt"], params["claims"]) == ("consent", CLAIMS)
+
+    async def test_a_link_works_once(self, chat, idp):
+        await self._session(chat, idp)
+        link = self._link(sign_in.sign_in_again_message("S", sign_in.SignInAgain()))
+        assert self._params(await chat.get(link))["prompt"] == "login"
+        # Same browser, same cookie, the new sign-in not yet done: used up all the same.
+        assert "prompt" not in self._params(await chat.get(link))
+
+    async def test_in_another_browser_it_is_an_ordinary_login(self, chat, idp):
+        handle = await self._session(chat, idp)
+        link = self._link(sign_in.sign_in_again_message("S", sign_in.SignInAgain()))
+        chat.cookies.clear()
+        assert "prompt" not in self._params(await chat.get(link))
+        assert sign_in._state.store.get(handle) is not None
+
+    async def test_another_users_session_cannot_use_it(self, chat, idp):
+        alice = await self._session(chat, idp)
+        link = self._link(sign_in.sign_in_again_message("S", sign_in.SignInAgain()))
+        chat.cookies.clear()
+        await _log_in(chat, idp, BOB)
+        assert "prompt" not in self._params(await chat.get(link))
+        assert sign_in._state.store.get(alice) is not None
+
+    async def test_an_old_link_is_an_ordinary_login(self, chat, idp):
+        handle = await self._session(chat, idp)
+        link = self._link(sign_in.sign_in_again_message("S", sign_in.SignInAgain()))
+        nonce = parse_qs(urlsplit(link).query)["again"][0]
+        owner, again, since = sign_in._state.sign_in_again[nonce]
+        sign_in._state.sign_in_again[nonce] = (owner, again, since - 601)
+        assert "prompt" not in self._params(await chat.get(link))
+        assert sign_in._state.store.get(handle) is not None
+
+    async def test_no_link_without_a_sign_in(self, oidc_settings):
+        init_http_context(user=None)
+        assert sign_in.sign_in_again_message("S", sign_in.SignInAgain()) is None
+
+    async def test_registering_again_replaces_the_route(self, chat, oidc_settings, idp):
+        from chainlit.server import app
+
+        oidc_settings.setattr(sign_in, "_state", None)
+        assert sign_in.register(transport=idp.transport())
+        names = [getattr(r, "name", None) for r in app.router.routes]
+        assert names.count("orionbelt_chat_login") == 1
+        assert names[0] == "orionbelt_chat_login"
