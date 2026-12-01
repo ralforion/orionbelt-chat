@@ -106,7 +106,7 @@ uv run --no-sync python scripts/third_party_notices.py
 | h11 | 0.16.0 | MIT License | yes |
 | httpcore | 1.0.9 | BSD-3-Clause | yes |
 | httpcore2 | 2.12.0 | BSD-3-Clause | yes |
-| httpx | 0.28.1 | BSD License | yes |
+| httpx | 0.29.0 | BSD-3-Clause | yes |
 | httpx-sse | 0.4.3 | MIT | yes |
 | httpx2 | 2.12.0 | BSD-3-Clause | yes |
 | idna | 3.19 | BSD-3-Clause | yes |
@@ -136,7 +136,7 @@ uv run --no-sync python scripts/third_party_notices.py
 | multidict | 6.9.1 | Apache License 2.0 | yes |
 | mypy-extensions | 1.1.0 | MIT | yes |
 | nest-asyncio | 1.6.0 | BSD License | yes |
-| openai | 3.35.1 | Apache-2.0 | yes |
+| openai | 3.60.0 | Apache-2.0 | yes |
 | opentelemetry-api | 1.45.2 | Apache-2.0 | yes |
 | opentelemetry-exporter-http-transport | 0.66b1 | Apache-2.0 | yes |
 | opentelemetry-exporter-otlp-common | 0.66b1 | Apache-2.0 | yes |
@@ -198,11 +198,11 @@ uv run --no-sync python scripts/third_party_notices.py
 | pyasn1-modules | 0.4.2 | BSD License | yes |
 | pycparser | 3.0 | BSD-3-Clause | yes |
 | pydantic | 2.13.5 | MIT | yes |
-| pydantic-ai | 2.71.0 | MIT | yes |
-| pydantic-ai-slim | 2.71.0 | MIT | yes |
+| pydantic-ai | 2.76.0 | MIT | yes |
+| pydantic-ai-slim | 2.76.0 | MIT | yes |
 | pydantic-core | 2.46.5 | MIT | yes |
-| pydantic-evals | 2.71.0 | MIT | yes |
-| pydantic-graph | 2.71.0 | MIT | yes |
+| pydantic-evals | 2.76.0 | MIT | yes |
+| pydantic-graph | 2.76.0 | MIT | yes |
 | pydantic-settings | 2.16.3 | MIT | yes |
 | pygments | 2.21.0 | BSD-2-Clause | yes |
 | pyjwt | 2.15.0 | MIT | yes |
@@ -211,7 +211,7 @@ uv run --no-sync python scripts/third_party_notices.py
 | python-engineio | 4.14.0 | MIT | yes |
 | python-multipart | 0.0.32 | Apache-2.0 | yes |
 | python-socketio | 5.16.4 | MIT | yes |
-| pyyaml | 6.0.3 | MIT License | yes |
+| pyyaml | 6.0.4 | MIT License | yes |
 | referencing | 0.37.0 | MIT | yes |
 | regex | 2026.8.31 | Apache-2.0 AND CNRI-Python | yes |
 | requests | 2.34.2 | Apache Software License | yes |
@@ -227,7 +227,7 @@ uv run --no-sync python scripts/third_party_notices.py
 | tiktoken | 0.14.0 | MIT License | yes |
 | tomli | 2.4.1 | MIT | yes |
 | traceloop-sdk | 0.62.3 | Apache-2.0 | yes |
-| truststore | 0.10.4 | MIT | yes |
+| truststore | 0.10.5 | MIT | yes |
 | typing-extensions | 4.16.0 | PSF-2.0 | yes |
 | typing-inspect | 0.9.0 | MIT License | yes |
 | typing-inspection | 0.4.4 | MIT | yes |
@@ -3425,7 +3425,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### httpx 0.28.1
+### httpx 0.29.0
 
 *LICENSE.md*
 
@@ -4399,7 +4399,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### openai 3.35.1
+### openai 3.60.0
 
 *LICENSE*
 
@@ -5496,7 +5496,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### pydantic-ai 2.71.0
+### pydantic-ai 2.76.0
 
 *LICENSE*
 
@@ -5524,7 +5524,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### pydantic-ai-slim 2.71.0
+### pydantic-ai-slim 2.76.0
 
 *LICENSE*
 
@@ -5580,7 +5580,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### pydantic-evals 2.71.0
+### pydantic-evals 2.76.0
 
 *LICENSE*
 
@@ -5608,7 +5608,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### pydantic-graph 2.71.0
+### pydantic-graph 2.76.0
 
 *LICENSE*
 
@@ -6254,7 +6254,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### pyyaml 6.0.3
+### pyyaml 6.0.4
 
 *LICENSE*
 
@@ -7092,7 +7092,7 @@ SOFTWARE.
 
 Ships no license file. Declares Apache-2.0, whose terms are reproduced in [Appendix A](#appendix-a--apache-license-20).
 
-### truststore 0.10.4
+### truststore 0.10.5
 
 *LICENSE*
 
