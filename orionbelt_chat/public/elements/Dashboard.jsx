@@ -111,7 +111,9 @@ function shownTitle(title, resultId) {
 function baseTitle(title, resultId) {
   const suffix = ` (${resultId})`;
   if (title === resultId) return null;
-  return typeof title === "string" && title.endsWith(suffix) ? title.slice(0, -suffix.length) : title;
+  return typeof title === "string" && title.endsWith(suffix)
+    ? title.slice(0, -suffix.length)
+    : title;
 }
 
 // A viewer's saved state as the layout the server keeps, its title as given.
@@ -147,37 +149,46 @@ export default function Dashboard() {
     const saves = [];
     const pending = new Set();
 
-    // Changes still waiting are saved first, while their viewers can still
-    // say what they show; then the viewers, which hold views on the tables;
-    // then the tables. Closing the pane or switching dashboards right after a
+    // Set up below; cleanup waits for it to settle.
+    let setup = Promise.resolve();
+
+    // Setup is let finish first: closed while Perspective loads or a table is
+    // made, the table would otherwise arrive after everything was released,
+    // and stay. It stops at its next step, and what it made is released here.
+    // Changes still waiting are saved next, while their viewers can still say
+    // what they show; then the viewers, which hold views on the tables; then
+    // the tables. Closing the pane or switching dashboards right after a
     // change would otherwise lose it, for the server and the model alike.
     const dispose = () => {
       if (disposed) return;
       disposed = true;
       timers.forEach(clearTimeout);
-      const flushed = [...pending].map((i) => saves[i]());
-      Promise.allSettled(flushed)
+      setup
+        .then(() => Promise.allSettled([...pending].map((i) => saves[i]())))
         .then(() =>
           Promise.all([
             ...[...shownViewers, inspector.current]
               .filter(Boolean)
               .map((v) => v.delete().catch(() => {})),
             inspectorReleased.current,
-          ])
+          ]),
         )
         .then(() => Promise.all(tables.map((t) => t.delete().catch(() => {}))));
     };
 
-    (async () => {
+    // Checks `live` after every wait, and stops once the dashboard is gone.
+    setup = (async () => {
       const worker = await loadPerspective(props.perspective);
       const made = {};
       for (const [id, t] of Object.entries(props.tables)) {
+        if (!live) return;
         const table = await worker.table(t.schema);
         tables.push(table);
-        if (!live) return dispose();
+        if (!live) return;
         await table.update(t.data);
         made[id] = table;
       }
+      if (!live) return;
       tablesById.current = made;
       await Promise.all(
         props.views.map(async (view, i) => {
@@ -189,37 +200,41 @@ export default function Dashboard() {
             theme: pageTheme(),
             settings: false,
           });
-        })
+        }),
       );
       if (!live) return;
       setLoading(false);
       // From here on a change is the user's: save it back, so the dashboard
       // reopens as they left it and the model hears of it. Compared with what
       // was last saved, so a theme switch or the settings panel saves nothing.
-      props.views.forEach(async (view, i) => {
-        const viewer = shownViewers[i];
-        let last = JSON.stringify(layoutOf(await viewer.save(), view.table));
-        saves[i] = async () => {
-          pending.delete(i);
-          const layout = layoutOf(await viewer.save(), view.table);
-          const json = JSON.stringify(layout);
-          if (json === last) return;
-          last = json;
-          await callAction({
-            name: props.save_action,
-            payload: { id: props.id, revision: props.revision, view: i, config: layout },
-          }).catch(() => {});
-        };
-        const changed = () => {
-          if (disposed) return;
-          pending.add(i);
-          clearTimeout(timers[i]);
-          timers[i] = setTimeout(saves[i], SAVE_DELAY_MS);
-        };
-        for (const event of ["perspective-config-update", "perspective-column-style-change"]) {
-          viewer.addEventListener(event, changed, { signal: listening.signal });
-        }
-      });
+      // Part of setup, so cleanup waits for it too: a viewer is not deleted
+      // while it is still being asked what it shows.
+      await Promise.all(
+        props.views.map(async (view, i) => {
+          const viewer = shownViewers[i];
+          let last = JSON.stringify(layoutOf(await viewer.save(), view.table));
+          saves[i] = async () => {
+            pending.delete(i);
+            const layout = layoutOf(await viewer.save(), view.table);
+            const json = JSON.stringify(layout);
+            if (json === last) return;
+            last = json;
+            await callAction({
+              name: props.save_action,
+              payload: { id: props.id, revision: props.revision, view: i, config: layout },
+            }).catch(() => {});
+          };
+          const changed = () => {
+            if (disposed) return;
+            pending.add(i);
+            clearTimeout(timers[i]);
+            timers[i] = setTimeout(saves[i], SAVE_DELAY_MS);
+          };
+          for (const event of ["perspective-config-update", "perspective-column-style-change"]) {
+            viewer.addEventListener(event, changed, { signal: listening.signal });
+          }
+        }),
+      );
     })().catch((e) => {
       if (live) {
         setError(String(e?.message ?? e));
@@ -253,11 +268,16 @@ export default function Dashboard() {
       if (!el || !table) return;
       el.load(table)
         .then(() =>
-          el.restore({ plugin: "Datagrid", title: inspecting, theme: pageTheme(), settings: false })
+          el.restore({
+            plugin: "Datagrid",
+            title: inspecting,
+            theme: pageTheme(),
+            settings: false,
+          }),
         )
         .catch((e) => setError(String(e?.message ?? e)));
     },
-    [inspecting]
+    [inspecting],
   );
 
   const notes = Object.entries(props.tables).map(([id, t]) => {
@@ -304,7 +324,9 @@ export default function Dashboard() {
           <button
             key={note.id}
             type="button"
-            title={note.query ? `${note.query}\n\nClick to show the rows` : "Click to show the rows"}
+            title={
+              note.query ? `${note.query}\n\nClick to show the rows` : "Click to show the rows"
+            }
             disabled={loading || !!error}
             onClick={() => setInspecting(note.id)}
             className="w-fit text-left underline decoration-dotted underline-offset-2 hover:text-foreground disabled:no-underline"
@@ -320,8 +342,7 @@ export default function Dashboard() {
             <DialogHeader>
               <DialogTitle>{open.text}</DialogTitle>
               <DialogDescription>
-                The rows as the query returned them: what the charts on this result are drawn
-                from.
+                The rows as the query returned them: what the charts on this result are drawn from.
               </DialogDescription>
             </DialogHeader>
             {open.query ? (
@@ -330,10 +351,7 @@ export default function Dashboard() {
               </pre>
             ) : null}
             <div className="relative rounded-md border overflow-hidden" style={{ height: "60vh" }}>
-              <perspective-viewer
-                ref={inspectorRef}
-                style={{ position: "absolute", inset: 0 }}
-              />
+              <perspective-viewer ref={inspectorRef} style={{ position: "absolute", inset: 0 }} />
             </div>
           </DialogContent>
         ) : null}
