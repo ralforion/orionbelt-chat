@@ -21,9 +21,18 @@
 //
 // Each view's title names the result it draws, "Orders by region (r2)", the
 // id the model and the user both call it by. It is added here, for the
-// screen only, and taken off again before a layout is saved back.
+// screen only, and taken off again before a layout is saved back. Under the
+// views each result has a line of its own, which opens its rows, as the query
+// returned them, in a data grid: what every chart above it was drawn from.
 
-import { useEffect, useRef, useState } from "react";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 const THEMES = { light: "Pro Light", dark: "Pro Dark" };
 // One view fills the pane's height; more are stacked, or side by side once
@@ -115,8 +124,12 @@ function layoutOf(saved, resultId) {
 
 export default function Dashboard() {
   const viewers = useRef([]);
+  const tablesById = useRef({});
+  const inspector = useRef(null);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
+  // The result whose rows are open, if any.
+  const [inspecting, setInspecting] = useState(null);
 
   useEffect(() => {
     let live = true;
@@ -129,7 +142,7 @@ export default function Dashboard() {
     const dispose = () => {
       if (disposed) return;
       disposed = true;
-      const shown = viewers.current.filter(Boolean);
+      const shown = [...viewers.current, inspector.current].filter(Boolean);
       Promise.all(shown.map((v) => v.delete().catch(() => {}))).then(() =>
         Promise.all(tables.map((t) => t.delete().catch(() => {})))
       );
@@ -145,6 +158,7 @@ export default function Dashboard() {
         await table.update(t.data);
         made[id] = table;
       }
+      tablesById.current = made;
       await Promise.all(
         props.views.map(async (view, i) => {
           const viewer = viewers.current[i];
@@ -204,11 +218,29 @@ export default function Dashboard() {
     };
   }, []);
 
+  // The grid for the result whose rows are open: the same table the views
+  // draw, so its rows are not loaded twice. Let go when the dialog closes.
+  const inspectorRef = useCallback(
+    (el) => {
+      if (inspector.current && inspector.current !== el) inspector.current.delete().catch(() => {});
+      inspector.current = el;
+      const table = inspecting && tablesById.current[inspecting];
+      if (!el || !table) return;
+      el.load(table)
+        .then(() =>
+          el.restore({ plugin: "Datagrid", title: inspecting, theme: pageTheme(), settings: false })
+        )
+        .catch((e) => setError(String(e?.message ?? e)));
+    },
+    [inspecting]
+  );
+
   const notes = Object.entries(props.tables).map(([id, t]) => {
     const rows = `${t.rows.toLocaleString()} rows`;
     const size = t.truncated ? `first ${rows} of a larger result` : rows;
     return { id, text: `${id} · ${t.source || "query"} · ${size}`, query: t.query };
   });
+  const open = notes.find((note) => note.id === inspecting);
 
   return (
     <div
@@ -244,16 +276,43 @@ export default function Dashboard() {
       </div>
       <div className="flex flex-col text-xs text-muted-foreground">
         {notes.map((note) => (
-          <span
+          <button
             key={note.id}
-            title={note.query || undefined}
-            className={note.query ? "cursor-help" : undefined}
+            type="button"
+            title={note.query ? `${note.query}\n\nClick to show the rows` : "Click to show the rows"}
+            disabled={loading || !!error}
+            onClick={() => setInspecting(note.id)}
+            className="w-fit text-left underline decoration-dotted underline-offset-2 hover:text-foreground disabled:no-underline"
           >
             {note.text}
-          </span>
+          </button>
         ))}
         <span>{props.caption}</span>
       </div>
+      <Dialog open={!!open} onOpenChange={(isOpen) => !isOpen && setInspecting(null)}>
+        {open ? (
+          <DialogContent className="max-w-5xl w-[90vw]">
+            <DialogHeader>
+              <DialogTitle>{open.text}</DialogTitle>
+              <DialogDescription>
+                The rows as the query returned them: what the charts on this result are drawn
+                from.
+              </DialogDescription>
+            </DialogHeader>
+            {open.query ? (
+              <pre className="max-h-32 overflow-auto rounded-md bg-muted p-2 text-xs whitespace-pre-wrap">
+                {open.query}
+              </pre>
+            ) : null}
+            <div className="relative rounded-md border overflow-hidden" style={{ height: "60vh" }}>
+              <perspective-viewer
+                ref={inspectorRef}
+                style={{ position: "absolute", inset: 0 }}
+              />
+            </div>
+          </DialogContent>
+        ) : null}
+      </Dialog>
     </div>
   );
 }

@@ -28,8 +28,16 @@ Releases before 1.7.0 are described on the
   and its card in the chat follows. What the user changes in the pane is
   saved back: the dashboard reopens as they left it, and the model is told
   what it shows now with their next message. Each chart's title names the
-  result it draws, "Orders by region (r2)", and the query behind each result
-  shows on hover under the dashboard.
+  result it draws, "Orders by region (r2)". Under the dashboard each result's
+  line shows its query on hover, and opens its rows, as the query returned
+  them, in a data grid.
+
+### Fixed
+- **The AI-generated caption names the version actually running.** It read
+  the installed package metadata, which an editable or source install keeps
+  from when it was installed, so a checkout updated to 1.8.0 still said
+  v1.7.1 until its environment was synced. A source checkout (and the
+  Docker image) now reads `pyproject.toml`; a wheel reads its own metadata.
 
 ## [1.8.0] - 2026-11-29
 
