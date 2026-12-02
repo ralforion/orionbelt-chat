@@ -659,3 +659,5 @@ class TestDashboards:
         table = props["tables"]["r1"]
         assert table["schema"] == {"Category": "string", "Margin": "float"}
         assert table["data"]["Margin"] == [39.76, 14.96]
+        # The SQL the result reports, shown on hover under the dashboard.
+        assert table["query"] == "SELECT category, margin FROM sales"

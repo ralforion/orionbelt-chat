@@ -3,18 +3,25 @@
 // Shown in the side pane by `_open_in_side_pane` in orionbelt_chat/app.py,
 // which titles the pane. Its props are built by `dashboard_props` in
 // orionbelt_chat/dashboards.py:
-//   id           the dashboard's id in this chat, which its card opens it by
+//   id           the dashboard's id in this chat (d1, ...), which its card opens it by
+//   revision     which of the model's drawings of it this is
 //   title        the dashboard's title (the pane shows it)
-//   tables       {id: {schema, data, rows, truncated, source}}: a kept query
-//                result, its rows one list per column
+//   tables       {id: {schema, data, rows, truncated, source, query}}: a kept
+//                query result, its rows one list per column
 //   views        [{table, config}]: a viewer per view; `config` is the
-//                <perspective-viewer> restore() argument the model wrote
+//                <perspective-viewer> restore() argument
+//   save_action  the action that keeps a view the user changed by hand
 //   perspective  {cdn, version}: where Perspective loads from
 //   provenance   the AI Act Art. 50(2) record; `caption` is its visible half
 //
 // The rows are the query's own, kept by the app; only the layout is the
-// model's. Perspective loads on first use and is shared by every dashboard on
-// the page: one WebAssembly worker, a table per result for each dashboard.
+// model's, or the user's once they change a view. Perspective loads on first
+// use and is shared by every dashboard on the page: one WebAssembly worker, a
+// table per result for each dashboard.
+//
+// Each view's title names the result it draws, "Orders by region (r2)", the
+// id the model and the user both call it by. It is added here, for the
+// screen only, and taken off again before a layout is saved back.
 
 import { useEffect, useRef, useState } from "react";
 
@@ -23,6 +30,28 @@ const THEMES = { light: "Pro Light", dark: "Pro Dark" };
 // the pane is dragged wide enough.
 const VIEW_HEIGHT = 400;
 const SOLE_VIEW_HEIGHT = "max(400px, calc(100vh - 230px))";
+// What of a viewer's saved state is its layout; VIEW_CONFIG_KEYS in
+// orionbelt_chat/dashboards.py keeps the same, and no more, on the server.
+const LAYOUT_KEYS = [
+  "plugin",
+  "plugin_config",
+  "columns_config",
+  "title",
+  "group_by",
+  "split_by",
+  "columns",
+  "aggregates",
+  "filter",
+  "filter_op",
+  "sort",
+  "expressions",
+  "windows",
+  "group_rollup_mode",
+  "split_rollup_mode",
+  "group_by_depth",
+];
+// A change is saved once the user has stopped making it for this long.
+const SAVE_DELAY_MS = 800;
 
 // import() by way of Function: this file is compiled with sucrase's imports
 // transform, which would turn a literal import() into a require() of the
@@ -65,6 +94,25 @@ function pageTheme() {
   return document.documentElement.classList.contains("dark") ? THEMES.dark : THEMES.light;
 }
 
+// "Orders by region (r2)", or "r2" for an untitled view.
+function shownTitle(title, resultId) {
+  return title ? `${title} (${resultId})` : resultId;
+}
+
+function baseTitle(title, resultId) {
+  const suffix = ` (${resultId})`;
+  if (title === resultId) return null;
+  return typeof title === "string" && title.endsWith(suffix) ? title.slice(0, -suffix.length) : title;
+}
+
+// A viewer's saved state as the layout the server keeps, its title as given.
+function layoutOf(saved, resultId) {
+  const layout = {};
+  for (const key of LAYOUT_KEYS) if (saved[key] !== undefined) layout[key] = saved[key];
+  layout.title = baseTitle(layout.title, resultId);
+  return layout;
+}
+
 export default function Dashboard() {
   const viewers = useRef([]);
   const [error, setError] = useState(null);
@@ -74,6 +122,8 @@ export default function Dashboard() {
     let live = true;
     let disposed = false;
     const tables = [];
+    const listening = new AbortController();
+    const timers = [];
 
     // Viewers hold views on the tables, so they go first.
     const dispose = () => {
@@ -99,10 +149,40 @@ export default function Dashboard() {
         props.views.map(async (view, i) => {
           const viewer = viewers.current[i];
           await viewer.load(made[view.table]);
-          await viewer.restore({ ...view.config, theme: pageTheme(), settings: false });
+          await viewer.restore({
+            ...view.config,
+            title: shownTitle(view.config.title, view.table),
+            theme: pageTheme(),
+            settings: false,
+          });
         })
       );
-      if (live) setLoading(false);
+      if (!live) return;
+      setLoading(false);
+      // From here on a change is the user's: save it back, so the dashboard
+      // reopens as they left it and the model hears of it. Compared with what
+      // was last saved, so a theme switch or the settings panel saves nothing.
+      props.views.forEach(async (view, i) => {
+        const viewer = viewers.current[i];
+        let last = JSON.stringify(layoutOf(await viewer.save(), view.table));
+        const save = async () => {
+          const layout = layoutOf(await viewer.save(), view.table);
+          const json = JSON.stringify(layout);
+          if (json === last) return;
+          last = json;
+          callAction({
+            name: props.save_action,
+            payload: { id: props.id, revision: props.revision, view: i, config: layout },
+          }).catch(() => {});
+        };
+        const changed = () => {
+          clearTimeout(timers[i]);
+          timers[i] = setTimeout(save, SAVE_DELAY_MS);
+        };
+        for (const event of ["perspective-config-update", "perspective-column-style-change"]) {
+          viewer.addEventListener(event, changed, { signal: listening.signal });
+        }
+      });
     })().catch((e) => {
       if (live) {
         setError(String(e?.message ?? e));
@@ -117,6 +197,8 @@ export default function Dashboard() {
 
     return () => {
       live = false;
+      listening.abort();
+      timers.forEach(clearTimeout);
       observer.disconnect();
       dispose();
     };
@@ -124,7 +206,8 @@ export default function Dashboard() {
 
   const notes = Object.entries(props.tables).map(([id, t]) => {
     const rows = `${t.rows.toLocaleString()} rows`;
-    return `${id} · ${t.source || "query"} · ${t.truncated ? `first ${rows} of a larger result` : rows}`;
+    const size = t.truncated ? `first ${rows} of a larger result` : rows;
+    return { id, text: `${id} · ${t.source || "query"} · ${size}`, query: t.query };
   });
 
   return (
@@ -161,7 +244,13 @@ export default function Dashboard() {
       </div>
       <div className="flex flex-col text-xs text-muted-foreground">
         {notes.map((note) => (
-          <span key={note}>{note}</span>
+          <span
+            key={note.id}
+            title={note.query || undefined}
+            className={note.query ? "cursor-help" : undefined}
+          >
+            {note.text}
+          </span>
         ))}
         <span>{props.caption}</span>
       </div>

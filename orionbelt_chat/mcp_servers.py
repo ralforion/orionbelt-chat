@@ -30,7 +30,8 @@ async def process_tool_call(ctx: Any, call_tool: Any, name: str, tool_args: dict
     the way out, a result that holds a table is kept for dashboards and
     carries its id to the model (see :mod:`orionbelt_chat.dashboards`).
     """
-    return keep_table(name, await substitute_uploads(ctx, call_tool, name, tool_args))
+    value = await substitute_uploads(ctx, call_tool, name, tool_args)
+    return keep_table(name, value, args=tool_args)
 
 
 def _is_url(value: str) -> bool:

@@ -147,10 +147,30 @@ class TestStore:
 
     def test_dashboards_are_kept_to_their_own_limit(self):
         store = ResultStore(dashboards=1)
-        first = store.keep_dashboard({"title": "a"})
-        second = store.keep_dashboard({"title": "b"})
+        first, second = store.new_dashboard_id(), store.new_dashboard_id()
+        store.keep_dashboard(first, {"title": "a"})
+        store.keep_dashboard(second, {"title": "b"})
+        assert (first, second) == ("d1", "d2")
         assert store.dashboard(first) is None
         assert store.dashboard(second) == {"title": "b"}
+
+    def test_a_redrawing_replaces_and_counts_as_the_latest_use(self):
+        store = ResultStore(dashboards=2)
+        store.keep_dashboard("d1", {"title": "a"})
+        store.keep_dashboard("d2", {"title": "b"})
+        assert store.keep_dashboard("d1", {"title": "a2"}) == 2
+        store.keep_dashboard("d3", {"title": "c"})
+        # d2 was the least recently drawn.
+        assert store.dashboard_ids() == ["d1", "d3"]
+        assert (store.dashboard("d1"), store.revision("d1")) == ({"title": "a2"}, 2)
+        assert store.revision("d2") == 0
+
+    def test_the_query_is_kept_from_the_result_or_the_call(self):
+        store = ResultStore()
+        keep_table("execute_sql_query", OBA_RESULT, store, args={"sql_query": "SELECT 1"})
+        keep_table("execute_query", OBSL_RESULT, store, args={"query_json": "{}"})
+        # OBSL reports the SQL it compiled, which says more than its query object.
+        assert [store.get(i).query for i in ("r1", "r2")] == ["SELECT 1", "SELECT ..."]
 
     def test_a_table_is_kept_and_its_id_goes_to_the_model_first(self):
         store = ResultStore()
@@ -242,6 +262,105 @@ class TestShowDashboard:
         assert "prefixItems" not in schema
 
 
+class TestRedrawInPlace:
+    @pytest.fixture
+    def store(self):
+        store = ResultStore()
+        keep_table("execute_sql_query", OBA_RESULT, store)
+        return store
+
+    def test_a_new_dashboard_gets_an_id_the_model_is_told(self, store):
+        result = show_dashboard(store, title="T", views=[{"result_id": "r1"}])
+        assert result.metadata[DASHBOARD_SPEC]["dashboard_id"] == "d1"
+        assert result.return_value.startswith("Dashboard d1 'T' is shown to the user")
+
+    def test_naming_a_kept_dashboard_redraws_it(self, store):
+        store.keep_dashboard("d1", {"title": "T", "views": []})
+        result = show_dashboard(store, title="T2", views=[{"result_id": "r1"}], dashboard_id="d1")
+        assert result.metadata[DASHBOARD_SPEC]["dashboard_id"] == "d1"
+        assert "d1 'T2' is redrawn in place" in result.return_value
+
+    def test_naming_an_unknown_dashboard_names_the_kept_ones(self, store):
+        store.keep_dashboard("d1", {"title": "T", "views": []})
+        with pytest.raises(ModelRetry, match=r"'d4'.*kept: d1"):
+            show_dashboard(store, title="T", views=[{"result_id": "r1"}], dashboard_id="d4")
+
+
+class TestHandEdits:
+    PROPS = {
+        "title": "Sales",
+        "views": [{"table": "r1", "config": {"plugin": "Y Bar", "group_by": ["region"]}}],
+    }
+    EDITED = {
+        "plugin": "Y Area",
+        "title": "Revenue",
+        "group_by": ["order_month"],
+        "split_by": ["region"],
+        "columns": ["revenue", None],
+        "aggregates": {"revenue": "avg", "orders": ["weighted mean", ["revenue"]]},
+        "filter": [["region", "in", ["EU", "US"]]],
+        "sort": [["revenue", "desc"]],
+        "expressions": {"margin": '"revenue" * 0.2'},
+        "plugin_config": {},
+    }
+
+    @pytest.fixture
+    def store(self):
+        store = ResultStore()
+        store.keep_dashboard("d1", json.loads(json.dumps(self.PROPS)))
+        return store
+
+    def test_only_the_layout_is_kept(self):
+        saved = {**self.EDITED, "table": "x9Ab", "theme": "Pro Dark", "settings": True}
+        assert dashboards.clean_view_config(saved) == self.EDITED
+
+    @pytest.mark.parametrize("config", [None, [], {"group_by": ["a"]}, {"plugin": 3}])
+    def test_anything_without_a_plugin_is_not_a_layout(self, config):
+        assert dashboards.clean_view_config(config) is None
+
+    def test_an_oversized_layout_is_refused(self, monkeypatch):
+        monkeypatch.setattr(dashboards, "MAX_VIEW_CONFIG_BYTES", 20)
+        assert dashboards.clean_view_config(self.EDITED) is None
+
+    def test_the_model_reads_it_in_show_dashboard_terms(self):
+        assert dashboards.view_args("r1", self.EDITED) == {
+            "result_id": "r1",
+            "plugin": "Y Area",
+            "title": "Revenue",
+            "group_by": ["order_month"],
+            "split_by": ["region"],
+            "columns": ["revenue", None],
+            "aggregates": {"revenue": "avg", "orders": {"name": "weighted mean", "by": "revenue"}},
+            "filter": [{"column": "region", "op": "in", "value": ["EU", "US"]}],
+            "sort": [{"column": "revenue", "order": "desc"}],
+        }
+
+    def test_what_it_reads_is_a_valid_view(self):
+        args = dashboards.view_args("r1", self.EDITED)
+        assert DashboardView.model_validate(args).viewer_config()["aggregates"] == {
+            "revenue": "avg",
+            "orders": ["weighted mean", ["revenue"]],
+        }
+
+    def test_the_next_message_says_what_changed_once(self, store):
+        assert store.save_view("d1", 1, 0, self.EDITED)
+        prompt = dashboards.with_hand_edits("and now?", store)
+        assert prompt.startswith("and now?\n\n## Dashboards the user changed")
+        assert "- d1 'Sales'" in prompt
+        assert '"plugin": "Y Area"' in prompt
+        assert "computed columns margin" in prompt
+        assert dashboards.with_hand_edits("again", store) == "again"
+
+    def test_a_redrawing_supersedes_hand_edits(self, store):
+        store.save_view("d1", 1, 0, self.EDITED)
+        store.keep_dashboard("d1", json.loads(json.dumps(self.PROPS)))
+        assert store.take_hand_edits() == []
+
+    def test_nothing_changed_adds_nothing(self, store):
+        assert dashboards.with_hand_edits("hi", store) == "hi"
+        assert dashboards.with_hand_edits("hi", None) == "hi"
+
+
 class TestElementProps:
     def test_each_result_goes_once_with_the_provenance(self):
         store = ResultStore()
@@ -279,7 +398,8 @@ class TestElementProps:
         assert card == {
             "id": "d3",
             "title": "Dashboard",
-            "summary": "Revenue · Datagrid of r2",
+            # As the views' titles read on the dashboard.
+            "summary": "Revenue (r1) · Datagrid (r2)",
             "action": "open_dashboard",
         }
 
@@ -324,8 +444,8 @@ class TestSidePane:
             yield SimpleNamespace(session=session, sidebar=sidebar, removed=removed, toast=toast)
 
     @staticmethod
-    def result(title: str, store: ResultStore) -> app.ToolResult:
-        returned = show_dashboard(store, title=title, views=[{"result_id": "r1"}])
+    def result(title: str, store: ResultStore, **kwargs) -> app.ToolResult:
+        returned = show_dashboard(store, title=title, views=[{"result_id": "r1"}], **kwargs)
         return app.ToolResult(
             call_id="c1",
             tool_name="show_dashboard",
@@ -344,12 +464,60 @@ class TestSidePane:
         assert card.props["id"] == "d1"
         chat.sidebar.set_title.assert_awaited_once_with(PANE_TITLE_PREFIX + "Sales")
         (elements,), kwargs = chat.sidebar.set_elements.await_args
-        assert kwargs == {"key": "d1"}
+        assert kwargs == {"key": "d1:1"}
         # Inline, not "side": Chainlit merges side elements with the tool lists.
         assert elements[0].name == DASHBOARD_ELEMENT
         assert elements[0].display == "inline"
-        assert elements[0].props["id"] == "d1"
+        assert (elements[0].props["id"], elements[0].props["revision"]) == ("d1", 1)
+        assert elements[0].props["save_action"] == "save_dashboard_view"
         assert elements[0].props["tables"]["r1"]["data"]["region"] == ["EU", "US"]
+
+    def test_a_redrawing_replaces_the_pane_and_updates_the_card(self, chat, monkeypatch):
+        store = dashboards.session_results()
+        keep_table("execute_sql_query", OBA_RESULT, store)
+        card = asyncio.run(app._show_dashboard(self.result("Sales", store), provenance_record()))
+        card.for_id = "message-1"  # sent with the answer
+        updated = AsyncMock()
+        monkeypatch.setattr(app.cl.CustomElement, "update", updated)
+
+        redrawn = self.result("Sales by region", store, dashboard_id="d1")
+        assert asyncio.run(app._show_dashboard(redrawn, provenance_record())) is None
+
+        assert chat.sidebar.set_elements.await_args.kwargs == {"key": "d1:2"}
+        assert card.props["title"] == "Sales by region"
+        assert json.loads(card.content) == card.props
+        updated.assert_awaited_once()
+
+    def test_a_card_not_yet_sent_goes_as_it_is_now(self, chat, monkeypatch):
+        store = dashboards.session_results()
+        keep_table("execute_sql_query", OBA_RESULT, store)
+        card = asyncio.run(app._show_dashboard(self.result("Sales", store), provenance_record()))
+        updated = AsyncMock()
+        monkeypatch.setattr(app.cl.CustomElement, "update", updated)
+
+        redrawn = self.result("Sales by region", store, dashboard_id="d1")
+        asyncio.run(app._show_dashboard(redrawn, provenance_record()))
+        assert card.props["title"] == "Sales by region"
+        updated.assert_not_awaited()
+
+    def test_a_hand_edit_is_saved_for_the_revision_on_screen(self, chat):
+        store = dashboards.session_results()
+        keep_table("execute_sql_query", OBA_RESULT, store)
+        asyncio.run(app._show_dashboard(self.result("Sales", store), provenance_record()))
+        layout = {"plugin": "Y Area", "group_by": ["region"], "theme": "Pro Dark"}
+
+        def save(**payload):
+            return asyncio.run(app.on_save_dashboard_view(SimpleNamespace(payload=payload)))
+
+        assert save(id="d1", revision=1, view=0, config=layout) == {"saved": True}
+        assert store.dashboard("d1")["views"][0]["config"] == {
+            "plugin": "Y Area",
+            "group_by": ["region"],
+        }
+        assert save(id="d1", revision=2, view=0, config=layout) == {"saved": False}
+        assert save(id="d1", revision=1, view=5, config=layout) == {"saved": False}
+        assert save(id="d1", revision="x", view=0, config=layout) == {"saved": False}
+        assert save(id="d1", view=0, config=layout) == {"saved": False}
 
     def test_the_card_opens_it_again_in_place_of_the_last(self, chat):
         store = dashboards.session_results()
@@ -360,7 +528,7 @@ class TestSidePane:
         opened = asyncio.run(app.on_open_dashboard(SimpleNamespace(payload={"id": "d1"})))
         assert opened == {"opened": True}
         assert chat.removed == [first]
-        assert chat.sidebar.set_elements.await_args.kwargs == {"key": "d1"}
+        assert chat.sidebar.set_elements.await_args.kwargs == {"key": "d1:1"}
 
     def test_a_dashboard_no_longer_kept_says_so(self, chat):
         opened = asyncio.run(app.on_open_dashboard(SimpleNamespace(payload={"id": "d7"})))

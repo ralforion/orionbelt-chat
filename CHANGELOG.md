@@ -23,6 +23,13 @@ Releases before 1.7.0 are described on the
   instead of every row. A card in the chat opens the dashboard again.
   Perspective loads in the browser from `PERSPECTIVE_CDN_URL` (jsDelivr by
   default; point it at a mirror for offline deployments).
+- **Change a dashboard in the chat or by hand, and both sides know.** Asked
+  to change a dashboard, the model redraws it in place by its id (`d1`, ...),
+  and its card in the chat follows. What the user changes in the pane is
+  saved back: the dashboard reopens as they left it, and the model is told
+  what it shows now with their next message. Each chart's title names the
+  result it draws, "Orders by region (r2)", and the query behind each result
+  shows on hover under the dashboard.
 
 ## [1.8.0] - 2026-11-29
 

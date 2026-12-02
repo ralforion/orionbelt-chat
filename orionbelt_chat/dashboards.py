@@ -14,6 +14,11 @@ re-pivot, filter or switch the chart type there without another turn. A
 dashboard opens in the side pane, next to the chat; a card in the chat opens
 it again.
 
+Either side can change a dashboard, and each hears of the other's changes:
+the model redraws one in place by passing its id (``d1``, ...) to
+``show_dashboard``; what the user changes by hand is saved back, so it
+survives reopening, and the model is told of it with the user's next message.
+
 Two result shapes are recognised, whichever server sends them:
 
 - rows as objects: ``{"columns": ["region"], "data": [{"region": "EU"}]}``
@@ -53,6 +58,8 @@ PANE_TITLE_PREFIX = "Dashboard · "
 DASHBOARD_CARD = "DashboardCard"
 #: The action the card calls to open its dashboard in the side pane again.
 OPEN_DASHBOARD_ACTION = "open_dashboard"
+#: The action a dashboard calls with a view the user changed by hand.
+SAVE_VIEW_ACTION = "save_dashboard_view"
 #: The ``@perspective-dev/*`` release the element loads. The plugin names,
 #: aggregates and filter operators below were checked against this engine.
 PERSPECTIVE_VERSION = "5.10.0"
@@ -67,6 +74,31 @@ MAX_RESULTS = 10
 MAX_DASHBOARDS = 10
 
 _SESSION_KEY = "dashboard_results"
+
+#: What of a ``<perspective-viewer>``'s saved state is the view's layout: not
+#: its table (a name that changes every load), theme or open settings panel.
+VIEW_CONFIG_KEYS = frozenset(
+    {
+        "plugin",
+        "plugin_config",
+        "columns_config",
+        "title",
+        "group_by",
+        "split_by",
+        "columns",
+        "aggregates",
+        "filter",
+        "filter_op",
+        "sort",
+        "expressions",
+        "windows",
+        "group_rollup_mode",
+        "split_rollup_mode",
+        "group_by_depth",
+    }
+)
+#: Largest view layout the browser may save back, as JSON.
+MAX_VIEW_CONFIG_BYTES = 64_000
 
 ColumnType = Literal["string", "integer", "float", "boolean", "date", "datetime"]
 
@@ -164,6 +196,8 @@ class Table:
     truncated: bool
     #: The tool that returned it.
     source: str = ""
+    #: The query that produced it, when the result or the call names one.
+    query: str = ""
 
 
 def read_table(value: Any) -> Table | None:
@@ -323,12 +357,23 @@ def _coerce(cell: Any, kind: ColumnType) -> Any:
 # ── The session's kept results ─────────────────────────────────────────────
 
 
+@dataclass
+class KeptDashboard:
+    """A drawn dashboard, as its element props."""
+
+    props: dict[str, Any]
+    #: Counts the model's drawings of it; the side pane redraws on a new one.
+    revision: int = 1
+    #: The user changed it by hand since the model was last told.
+    edited: bool = False
+
+
 class ResultStore:
     """The tables this chat's tools returned, and the dashboards drawn from them."""
 
     def __init__(self, limit: int = MAX_RESULTS, dashboards: int = MAX_DASHBOARDS) -> None:
         self._tables: dict[str, Table] = {}
-        self._dashboards: dict[str, dict[str, Any]] = {}
+        self._dashboards: dict[str, KeptDashboard] = {}
         self._limit = limit
         self._dashboard_limit = dashboards
         self._next = 1
@@ -348,16 +393,58 @@ class ResultStore:
     def ids(self) -> list[str]:
         return list(self._tables)
 
-    def keep_dashboard(self, props: dict[str, Any]) -> str:
-        """Keep a drawn dashboard's element props, to open again; returns its id."""
+    def new_dashboard_id(self) -> str:
         dashboard_id = f"d{self._next_dashboard}"
         self._next_dashboard += 1
-        self._dashboards[dashboard_id] = props
-        _drop_oldest(self._dashboards, self._dashboard_limit)
         return dashboard_id
 
+    def keep_dashboard(self, dashboard_id: str, props: dict[str, Any]) -> int:
+        """Keep a drawing of a dashboard, to open again; returns its revision.
+
+        A new drawing of a kept one replaces it, hand edits and all, and
+        counts as its latest use. Past the limit the least recent goes.
+        """
+        kept = self._dashboards.pop(dashboard_id, None)
+        revision = kept.revision + 1 if kept else 1
+        self._dashboards[dashboard_id] = KeptDashboard(props, revision)
+        _drop_oldest(self._dashboards, self._dashboard_limit)
+        return revision
+
     def dashboard(self, dashboard_id: str) -> dict[str, Any] | None:
-        return self._dashboards.get(dashboard_id)
+        kept = self._dashboards.get(dashboard_id.strip())
+        return kept.props if kept else None
+
+    def revision(self, dashboard_id: str) -> int:
+        """The dashboard's latest revision; 0 when it is not kept."""
+        kept = self._dashboards.get(dashboard_id.strip())
+        return kept.revision if kept else 0
+
+    def dashboard_ids(self) -> list[str]:
+        return list(self._dashboards)
+
+    def save_view(self, dashboard_id: str, revision: int, index: int, config: Any) -> bool:
+        """Keep the layout the user gave a view by hand; False when it cannot be.
+
+        Only for the revision on screen: a save that crosses the model's
+        redrawing of the dashboard belongs to a layout that is gone.
+        """
+        kept = self._dashboards.get(dashboard_id)
+        layout = clean_view_config(config)
+        if kept is None or kept.revision != revision or layout is None:
+            return False
+        views = kept.props["views"]
+        if not 0 <= index < len(views):
+            return False
+        views[index] = {**views[index], "config": layout}
+        kept.edited = True
+        return True
+
+    def take_hand_edits(self) -> list[tuple[str, dict[str, Any]]]:
+        """The dashboards the user changed since the last call, as (id, props)."""
+        edited = [(i, kept.props) for i, kept in self._dashboards.items() if kept.edited]
+        for kept in self._dashboards.values():
+            kept.edited = False
+        return edited
 
 
 def _drop_oldest(kept: dict[str, Any], limit: int) -> None:
@@ -377,11 +464,32 @@ def session_results() -> ResultStore | None:
         return None
 
 
-def keep_table(tool_name: str, value: Any, store: ResultStore | None = None) -> Any:
+#: Arguments a query tool takes its query in: OBA's, then generic names.
+_QUERY_ARGS = ("sql_query", "sql", "query", "query_json")
+
+
+def _query_of(value: dict[str, Any], args: dict[str, Any] | None) -> str:
+    """The query behind a result: the SQL it reports (OBSL compiles one), else the call's."""
+    if isinstance(value.get("sql"), str):
+        return value["sql"]
+    for name in _QUERY_ARGS:
+        query = (args or {}).get(name)
+        if isinstance(query, str):
+            return query
+    return ""
+
+
+def keep_table(
+    tool_name: str,
+    value: Any,
+    store: ResultStore | None = None,
+    args: dict[str, Any] | None = None,
+) -> Any:
     """Keep the table in a tool result, and tell the model its id.
 
     Returns *value* with ``chat_result_id`` added first, or unchanged when it
-    holds no table or there is no session to keep it in.
+    holds no table or there is no session to keep it in. *args* are the
+    call's, for the query it ran.
     """
     store = store if store is not None else session_results()
     if store is None:
@@ -392,7 +500,14 @@ def keep_table(tool_name: str, value: Any, store: ResultStore | None = None) -> 
     if isinstance(value, str):
         value = json.loads(value)
     result_id = store.add(
-        Table(table.schema, table.data, table.row_count, table.truncated, source=tool_name)
+        Table(
+            table.schema,
+            table.data,
+            table.row_count,
+            table.truncated,
+            source=tool_name,
+            query=_query_of(value, args),
+        )
     )
     logger.info(
         "Kept %s result as %s (%d rows, %d columns)",
@@ -451,7 +566,7 @@ class DashboardView(BaseModel):
             "columns the measures, split_by one series per value. X/Y Line, X/Y Scatter: "
             "columns are positional [x, y, color, size]. Heatmap: group_by along the x axis, "
             "split_by along the y axis, columns [value]. Treemap, Sunburst: group_by is the hierarchy, "
-            "columns [size, color]."
+            "columns [size, color]; give the measure twice to shade by it too."
         ),
     )
     title: str | None = Field(default=None, description="Title shown above the view.")
@@ -529,7 +644,13 @@ result by that id. The chat draws the views from the rows it kept, so never copy
 rows into tool arguments. Use it instead of `generate_chart`, also when a tool
 names `generate_chart` as the next step. The user can re-pivot, filter and
 change each view afterwards, so pick a clear starting point rather than every
-angle at once."""
+angle at once.
+
+Each dashboard has an id (such as "d1"), named in the tool's result. To change
+a dashboard, pass its id as `dashboard_id` with the complete new layout: it is
+redrawn in place. Leave `dashboard_id` out only for a separate, new dashboard.
+When the user changes a dashboard by hand, their next message says what it
+shows now; start from that, not from your last layout."""
 
 
 def dashboard_toolset(
@@ -544,27 +665,40 @@ def dashboard_toolset(
     async def show_dashboard(
         title: str,
         views: Annotated[list[DashboardView], Field(min_length=1, max_length=6)],
+        dashboard_id: str | None = None,
     ) -> ToolReturn:
         """Show kept query results as an interactive dashboard of charts and tables.
 
         Args:
             title: Dashboard title, e.g. "Revenue by region, 2024".
             views: One to six views; each draws one kept result.
+            dashboard_id: The id of a dashboard to redraw in place with this layout,
+                e.g. d1. Leave it out to make a new dashboard.
         """
         store = store_for() if store_for is not None else session_results()
         if store is None:
             return ToolReturn(return_value="Error: no chat session to draw a dashboard in.")
+        if dashboard_id is not None and not store.revision(dashboard_id):
+            kept = ", ".join(store.dashboard_ids()) or "none"
+            raise ModelRetry(
+                f"There is no dashboard {dashboard_id!r} in this chat (kept: {kept}). "
+                "Leave dashboard_id out to make a new one."
+            )
         for view in views:
             _check_view(view, store)
+        redrawn = dashboard_id is not None
+        dashboard_id = dashboard_id.strip() if dashboard_id else store.new_dashboard_id()
         spec = {
+            "dashboard_id": dashboard_id,
             "title": title,
             "views": [{"result_id": v.result_id, "config": v.viewer_config()} for v in views],
         }
         shown = "; ".join(
             f"{v.result_id} as {v.plugin}" + (f" ({v.title})" if v.title else "") for v in views
         )
+        how = "redrawn in place" if redrawn else "shown to the user"
         return ToolReturn(
-            return_value=f"Dashboard {title!r} is shown to the user: {shown}.",
+            return_value=f"Dashboard {dashboard_id} {title!r} is {how}: {shown}.",
             metadata={DASHBOARD_SPEC: spec},
         )
 
@@ -594,6 +728,7 @@ def dashboard_props(
                 "rows": table.row_count,
                 "truncated": table.truncated,
                 "source": table.source,
+                "query": table.query,
             },
         )
         views.append({"table": result_id, "config": view.get("config", {})})
@@ -612,8 +747,9 @@ def dashboard_props(
 
 def card_props(dashboard_id: str, props: dict[str, Any]) -> dict[str, Any]:
     """What the chat's card for a dashboard shows; the rows stay with the dashboard."""
+    # As each view's title reads on the dashboard: "Orders by region (r2)".
     views = [
-        view["config"].get("title") or f"{view['config'].get('plugin', 'View')} of {view['table']}"
+        f"{view['config'].get('title') or view['config'].get('plugin', 'View')} ({view['table']})"
         for view in props["views"]
     ]
     return {
@@ -622,3 +758,85 @@ def card_props(dashboard_id: str, props: dict[str, Any]) -> dict[str, Any]:
         "summary": " · ".join(views),
         "action": OPEN_DASHBOARD_ACTION,
     }
+
+
+def clean_view_config(config: Any) -> dict[str, Any] | None:
+    """The layout part of a view's saved state from the browser; None if it is not one."""
+    if not isinstance(config, dict) or not isinstance(config.get("plugin"), str):
+        return None
+    layout = {k: v for k, v in config.items() if k in VIEW_CONFIG_KEYS}
+    try:
+        size = len(json.dumps(layout))
+    except (TypeError, ValueError):
+        return None
+    return layout if size <= MAX_VIEW_CONFIG_BYTES else None
+
+
+def view_args(result_id: str, config: dict[str, Any]) -> dict[str, Any]:
+    """A view's layout as ``show_dashboard`` takes it, from the viewer's own form."""
+    args: dict[str, Any] = {"result_id": result_id, "plugin": config.get("plugin")}
+    if config.get("title"):
+        args["title"] = config["title"]
+    for key in ("group_by", "split_by", "columns"):
+        if config.get(key):
+            args[key] = config[key]
+    aggregates: dict[str, Any] = {}
+    for column, agg in (config.get("aggregates") or {}).items():
+        if isinstance(agg, str):
+            aggregates[column] = agg
+        elif isinstance(agg, list) and len(agg) == 2 and agg[1]:
+            aggregates[column] = {"name": agg[0], "by": agg[1][0]}
+    if aggregates:
+        args["aggregates"] = aggregates
+    filters = [
+        {"column": f[0], "op": f[1], "value": f[2]}
+        for f in config.get("filter") or []
+        if isinstance(f, list) and len(f) == 3
+    ]
+    if filters:
+        args["filter"] = filters
+    sort = [
+        {"column": s[0], "order": s[1]}
+        for s in config.get("sort") or []
+        if isinstance(s, list) and len(s) == 2
+    ]
+    if sort:
+        args["sort"] = sort
+    return args
+
+
+def hand_edit_note(edits: list[tuple[str, dict[str, Any]]]) -> str:
+    """Tell the model what the dashboards the user changed by hand show now.
+
+    It goes with the user's message, as an upload notice does: the change is
+    the user's, and it belongs to the turn it came before.
+    """
+    if not edits:
+        return ""
+    lines = [
+        "## Dashboards the user changed",
+        "",
+        "Since your last turn the user changed these dashboards by hand in the side "
+        "pane. This is what they show now, in show_dashboard's terms; to change one "
+        "further, pass its id as dashboard_id.",
+    ]
+    for dashboard_id, props in edits:
+        lines += ["", f"- {dashboard_id} {props['title']!r}"]
+        for view in props["views"]:
+            config = view["config"]
+            lines.append(f"  - {json.dumps(view_args(view['table'], config), default=str)}")
+            computed = sorted(config.get("expressions") or {})
+            if computed:
+                lines.append(
+                    f"    (also computed columns {', '.join(computed)}, which show_dashboard "
+                    "cannot carry over)"
+                )
+    return "\n".join(lines)
+
+
+def with_hand_edits(prompt: str, store: ResultStore | None) -> str:
+    """The user's message, with what they changed in dashboards since the last turn."""
+    note = hand_edit_note(store.take_hand_edits()) if store is not None else ""
+    if not note:
+        return prompt
+    return f"{prompt}\n\n{note}" if prompt.strip() else note
