@@ -26,15 +26,14 @@ import struct
 import zlib
 from datetime import UTC, datetime
 from html import escape
-from importlib.metadata import PackageNotFoundError
-from importlib.metadata import version as _pkg_version
+
+from . import __version__
 
 logger = logging.getLogger(__name__)
 
-try:
-    APP_VERSION = _pkg_version("orionbelt-chat")
-except PackageNotFoundError:  # running from a source checkout
-    APP_VERSION = "unknown"
+#: Stated in every provenance record; see `orionbelt_chat._version` for why
+#: it is not simply the installed metadata.
+APP_VERSION = __version__
 
 PRODUCER = "OrionBelt Chat"
 
