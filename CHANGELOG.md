@@ -9,6 +9,8 @@ Releases before 1.7.0 are described on the
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-02
+
 ### Added
 - **Dashboards of query results, beside the chat.** A tool result that holds
   a table (OrionBelt Analytics `execute_sql_query`, OrionBelt Semantic Layer
@@ -22,7 +24,8 @@ Releases before 1.7.0 are described on the
   exactly what the query returned, and drawing one costs a few lines of JSON
   instead of every row. A card in the chat opens the dashboard again.
   Perspective loads in the browser from `PERSPECTIVE_CDN_URL` (jsDelivr by
-  default; point it at a mirror for offline deployments).
+  default; point it at a mirror for offline deployments). No Python
+  dependency is added. (#120)
 - **Change a dashboard in the chat or by hand, and both sides know.** Asked
   to change a dashboard, the model redraws it in place by its id (`d1`, ...),
   and its card in the chat follows. What the user changes in the pane is
@@ -30,7 +33,14 @@ Releases before 1.7.0 are described on the
   what it shows now with their next message. Each chart's title names the
   result it draws, "Orders by region (r2)". Under the dashboard each result's
   line shows its query on hover, and opens its rows, as the query returned
-  them, in a data grid.
+  them, in a data grid. (#120)
+
+### Changed
+- **The assistant charts with `show_dashboard`.** The system prompt and the
+  tool's own instructions steer it away from OrionBelt Analytics'
+  `generate_chart`, which needed every row passed through the model again;
+  `generate_chart` is still there when a user asks for it, or for a static
+  image. (#120)
 
 ### Fixed
 - **The AI-generated caption names the version actually running.** It read
@@ -38,6 +48,13 @@ Releases before 1.7.0 are described on the
   from when it was installed, so a checkout updated to 1.8.0 still said
   v1.7.1 until its environment was synced. A source checkout (and the
   Docker image) now reads `pyproject.toml`; a wheel reads its own metadata.
+  (#120)
+
+### Dependencies
+- `pydantic-ai` 2.76.0, `httpx` 0.29.0 and `pyyaml` 6.0.4. (#118)
+
+### Internal
+- Dev tooling: `types-pyyaml` 6.0.12.20261122. (#119)
 
 ## [1.8.0] - 2026-11-29
 
@@ -211,7 +228,8 @@ Releases before 1.7.0 are described on the
   4.8.0, `docker/setup-qemu-action` 4.3.0, and other Actions updates. (#70,
   #74, #76, #81, #84, #90, #96, #97, #98, #100, #101)
 
-[Unreleased]: https://github.com/ralforion/orionbelt-chat/compare/v1.8.0...HEAD
+[Unreleased]: https://github.com/ralforion/orionbelt-chat/compare/v1.9.0...HEAD
+[1.9.0]: https://github.com/ralforion/orionbelt-chat/releases/tag/v1.9.0
 [1.8.0]: https://github.com/ralforion/orionbelt-chat/releases/tag/v1.8.0
 [1.7.1]: https://github.com/ralforion/orionbelt-chat/releases/tag/v1.7.1
 [1.7.0]: https://github.com/ralforion/orionbelt-chat/releases/tag/v1.7.0
