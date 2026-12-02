@@ -26,6 +26,17 @@ from pydantic_ai.messages import (
 from orionbelt_chat import sign_in
 from orionbelt_chat.agent import make_agent
 from orionbelt_chat.chart_renderer import UI_URI_PATTERN, render_chart_if_present
+from orionbelt_chat.dashboards import (
+    DASHBOARD_CARD,
+    DASHBOARD_ELEMENT,
+    DASHBOARD_SPEC,
+    OPEN_DASHBOARD_ACTION,
+    PANE_TITLE_PREFIX,
+    SHOW_DASHBOARD_TOOL,
+    card_props,
+    dashboard_props,
+    session_results,
+)
 from orionbelt_chat.file_downloads import (
     extract_downloads_from_response,
     extract_downloads_from_tool_results,
@@ -1101,6 +1112,73 @@ def _signals_session_loss(result: ToolResult) -> bool:
     return any(phrase in result.content for phrase in _MCP_ERROR_PHRASES)
 
 
+async def _show_dashboard(result: ToolResult, provenance: dict) -> Any | None:
+    """Open the dashboard a ``show_dashboard`` call laid out, in the side pane.
+
+    Returns the card that stands for it in the chat; None for any other
+    result. The rows come from the session's kept results, not from the call:
+    the model named them by id.
+    """
+    if result.tool_name != SHOW_DASHBOARD_TOOL or not isinstance(result.metadata, dict):
+        return None
+    spec = result.metadata.get(DASHBOARD_SPEC)
+    store = session_results()
+    if not isinstance(spec, dict) or store is None:
+        return None
+    props = dashboard_props(spec, store, provenance, settings.perspective_cdn_url)
+    if props is None:
+        return None
+    dashboard_id = store.keep_dashboard(props)
+    await _open_in_side_pane(dashboard_id, props)
+    return cl.CustomElement(
+        name=DASHBOARD_CARD, props=card_props(dashboard_id, props), display="inline"
+    )
+
+
+#: The dashboard element last sent to the side pane, to take back out.
+_SIDE_PANE_KEY = "dashboard_in_side_pane"
+
+
+async def _open_in_side_pane(dashboard_id: str, props: dict[str, Any]) -> None:
+    """Show a dashboard in the pane beside the chat, in place of what it showed.
+
+    Through `cl.ElementSidebar`, with an inline element: Chainlit merges every
+    `display="side"` element into one view (the servers' tool lists are
+    some), which public/header.js then closes as unrequested. The title's
+    prefix is how header.js knows this one was asked for.
+
+    Keyed by the dashboard, so the one already shown stays as it is. The
+    element sent last time is taken back out of the page's element list, or
+    every open would leave its rows there. Not persisted: the rows would go
+    into the thread's history with every open.
+    """
+    sent = cl.user_session.get(_SIDE_PANE_KEY)
+    if sent is not None:
+        await sent.remove()
+    element = cl.CustomElement(
+        name=DASHBOARD_ELEMENT, props={**props, "id": dashboard_id}, display="inline"
+    )
+    await cl.ElementSidebar.set_title(PANE_TITLE_PREFIX + (props["title"] or "untitled"))
+    await cl.ElementSidebar.set_elements([element], key=dashboard_id)
+    cl.user_session.set(_SIDE_PANE_KEY, element)
+
+
+@cl.action_callback(OPEN_DASHBOARD_ACTION)
+async def on_open_dashboard(action: cl.Action) -> dict[str, bool]:
+    """A dashboard's card in the chat asks to open it again."""
+    store = session_results()
+    dashboard_id = str(action.payload.get("id", ""))
+    props = store.dashboard(dashboard_id) if store else None
+    if props is None:
+        # A chat resumed from history, or one past MAX_DASHBOARDS since.
+        await cl.context.emitter.send_toast(
+            "This dashboard is no longer kept in this chat. Ask for it again.", "warning"
+        )
+        return {"opened": False}
+    await _open_in_side_pane(dashboard_id, props)
+    return {"opened": True}
+
+
 def _tool_server(tool_name: str | None) -> str | None:
     """The connected server offering `tool_name`, from the session's tool listing."""
     for server, tools in (cl.user_session.get("mcp_tools") or {}).items():
@@ -1404,6 +1482,7 @@ async def on_message(message: cl.Message, *, _retried: bool = False):
 
     chart_elements: list = []
     fallback_images: list = []
+    dashboard_elements: list = []
     needs_reconnect = False
     # Set when a server acting as the user needs a new sign-in: the turn stops.
     sign_in_again_msg: str | None = None
@@ -1617,6 +1696,10 @@ async def on_message(message: cl.Message, *, _retried: bool = False):
                                                     mime=binary.media_type,
                                                 )
                                             )
+
+                                    card = await _show_dashboard(tool_result, provenance)
+                                    if card is not None:
+                                        dashboard_elements.append(card)
                     except _SignInAgainError:
                         logger.info("Tool calls stopped for a new sign-in.")
                     except TimeoutError:
@@ -1760,11 +1843,15 @@ async def on_message(message: cl.Message, *, _retried: bool = False):
         if result_messages is not None and not needs_reconnect and sign_in_again_msg is None:
             cl.user_session.set("pydantic_history", result_messages)
 
-        if chart_elements:
-            logger.info("Sending %d chart elements", len(chart_elements))
+        if chart_elements or dashboard_elements:
+            logger.info(
+                "Sending %d chart and %d dashboard elements",
+                len(chart_elements),
+                len(dashboard_elements),
+            )
             await cl.Message(
                 content="",
-                elements=chart_elements,
+                elements=[*chart_elements, *dashboard_elements],
             ).send()
 
         # ── Mermaid diagram rendering ──────────────────────────────

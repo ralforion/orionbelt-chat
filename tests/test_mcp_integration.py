@@ -584,3 +584,78 @@ class TestSignInAgainEndsTheTurn:
         self._assert_ended_here(turn, requests)
         turn.render_chart.assert_not_awaited()
         assert turn.history == history, "a turn stopped mid-call is not kept"
+
+
+class TestDashboards:
+    """A query's rows reach a dashboard without passing through the model again.
+
+    The real hook every MCP toolset gets (`mcp_servers.process_tool_call`) keeps
+    the fake server's table; the model reads its id off the result and names it
+    in `show_dashboard`, whose layout the app turns into the element's props.
+    """
+
+    @staticmethod
+    async def _dashboard(monkeypatch, query_tool: str, view: dict):
+        from orionbelt_chat import dashboards, mcp_servers
+        from orionbelt_chat.provenance import provenance_record
+
+        store = dashboards.ResultStore()
+        monkeypatch.setattr(dashboards, "session_results", lambda: store)
+        seen: list = []
+
+        def model_fn(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+            returns = [
+                part
+                for message in messages
+                if isinstance(message, ModelRequest)
+                for part in message.parts
+                if isinstance(part, ToolReturnPart)
+            ]
+            if not returns:
+                return ModelResponse(parts=[ToolCallPart(tool_name=query_tool, args={})])
+            if len(returns) == 1:
+                seen.append(returns[0].content)
+                result_id = returns[0].content[dashboards.RESULT_ID_KEY]
+                args = {"title": "T", "views": [{"result_id": result_id, **view}]}
+                return ModelResponse(parts=[ToolCallPart(tool_name="show_dashboard", args=args)])
+            return ModelResponse(parts=[TextPart("done")])
+
+        toolset = MCPToolset(
+            StdioTransport(command=sys.executable, args=[str(SERVER)]),
+            read_timeout=TIMEOUT,
+            process_tool_call=mcp_servers.process_tool_call,
+        )
+        agent = Agent(
+            model=FunctionModel(model_fn), toolsets=[toolset, dashboards.dashboard_toolset()]
+        )
+        results = []
+        async with agent:
+            async with agent.iter("go") as agent_run:
+                async for node in agent_run:
+                    if Agent.is_call_tools_node(node):
+                        async with node.stream(agent_run.ctx) as stream:
+                            async for event in stream:
+                                if isinstance(event, FunctionToolResultEvent):
+                                    results.append(_tool_result_fields(event))
+
+        shown = results[-1]
+        assert shown.tool_name == "show_dashboard" and not shown.is_error
+        spec = shown.metadata[dashboards.DASHBOARD_SPEC]
+        props = dashboards.dashboard_props(spec, store, provenance_record(), "https://cdn")
+        return seen[0], props
+
+    async def test_rows_as_objects(self, monkeypatch):
+        seen, props = await self._dashboard(
+            monkeypatch, "run_sql", {"plugin": "Y Bar", "group_by": ["region"]}
+        )
+        assert seen["chat_result_id"] == "r1"
+        assert seen["data"][0] == {"region": "EU", "revenue": 120.5}
+        assert props["tables"]["r1"]["data"] == {"region": ["EU", "US"], "revenue": [120.5, 98.25]}
+        assert props["views"][0]["config"] == {"plugin": "Y Bar", "group_by": ["region"]}
+
+    async def test_rows_as_arrays_in_json_text(self, monkeypatch):
+        seen, props = await self._dashboard(monkeypatch, "run_semantic_query", {})
+        assert seen["chat_result_id"] == "r1"
+        table = props["tables"]["r1"]
+        assert table["schema"] == {"Category": "string", "Margin": "float"}
+        assert table["data"]["Margin"] == [39.76, 14.96]

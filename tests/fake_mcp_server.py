@@ -46,6 +46,35 @@ def row_count(table: str) -> dict:
 
 
 @mcp.tool()
+def run_sql() -> dict:
+    """Return rows the way OrionBelt Analytics' execute_sql_query does: objects."""
+    return {
+        "success": True,
+        "columns": ["region", "revenue"],
+        "data": [{"region": "EU", "revenue": 120.5}, {"region": "US", "revenue": 98.25}],
+        "row_count": 2,
+    }
+
+
+@mcp.tool()
+def run_semantic_query() -> str:
+    """Return rows the way OrionBelt Semantic Layer's execute_query does.
+
+    JSON text, rows as arrays, and an exact decimal as a string.
+    """
+    return json.dumps(
+        {
+            "sql": "SELECT category, margin FROM sales",
+            "columns": [
+                {"name": "Category", "type": "string"},
+                {"name": "Margin", "type": "decimal(18, 2)"},
+            ],
+            "rows": [["Bikes", "39.76"], ["Clothing", "14.96"]],
+        }
+    )
+
+
+@mcp.tool()
 def render_chart() -> Image:
     """Return binary image content."""
     return Image(data=ONE_PIXEL_PNG, format="png")

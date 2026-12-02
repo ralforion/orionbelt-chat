@@ -423,6 +423,7 @@ file; see [`.env.example`](./.env.example) for a copyable starting point.
 |---|---|---|
 | `SYSTEM_PROMPT_FILE` | _(empty)_ | Prompt file to load; defaults to the `system_prompt.md` shipped in the package |
 | `SKILLS_DIR` | _(empty)_ | Directories of Agent Skills, separated like `PATH`. When empty, `skills/` in the working directory and in the app root are used |
+| `PERSPECTIVE_CDN_URL` | `https://cdn.jsdelivr.net/npm` | Where the browser loads Perspective from for dashboards of query results. A mirror must keep the npm layout, `@perspective-dev/<package>@<version>/` |
 | `TOOL_CALL_TIMEOUT_SECONDS` | `300` | Budget for the whole tool-call phase of one agent turn, including any sampling round-trips |
 | `MCP_REQUEST_TIMEOUT_SECONDS` | `300` | Per-request MCP transport timeout. Must be at least as large as your slowest single tool call |
 

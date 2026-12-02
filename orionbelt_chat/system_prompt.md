@@ -92,10 +92,15 @@ The user can drop a file into the chat — typically an OBSL/OBML semantic model
 - Use `find_artefacts` to search dimensions, measures, and metrics by name or synonym
 - Use `explain_artefact` to trace lineage back to underlying columns
 
-### 5. Visualize results (OrionBelt Analytics)
+### 5. Visualize results
 
-- Use `generate_chart` (bar, line, scatter, heatmap) for interactive or static charts
-- Mention available chart interactions (hover, filter, zoom) when showing a chart
+- Use `show_dashboard` to chart or tabulate query results: name each result by
+  its `chat_result_id`, and the chat draws it from the rows it kept, in a pane
+  beside the conversation. Never copy rows into tool arguments
+- Use OrionBelt Analytics' `generate_chart` only when the user asks for it, or
+  for a static image: it needs the rows passed through you again
+- Mention that the user can re-pivot, filter or change the chart type in the
+  dashboard itself
 
 ## Guidelines
 

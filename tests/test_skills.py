@@ -29,7 +29,7 @@ from pydantic_ai.models.test import TestModel
 from pydantic_ai.toolsets import FunctionToolset
 
 from orionbelt_chat import agent as agent_module
-from orionbelt_chat import app, skills
+from orionbelt_chat import app, dashboards, skills
 from orionbelt_chat.skills import (
     LOAD_SKILL_TOOL,
     MAX_DESCRIPTION_CHARS,
@@ -1097,7 +1097,10 @@ class TestServerInstructionsBlock:
         model, seen = script()
         monkeypatch.setattr(agent_module, "resolve_model", lambda provider, name: model)
         asyncio.run(agent_module.make_agent("openrouter", "any").run("go"))
-        assert seen == [None]
+        # The dashboard tool's own guidance is all that goes.
+        assert len(seen) == 1
+        assert seen[0] == dashboards.INSTRUCTIONS
+        assert "Instructions from MCP servers" not in seen[0]
 
 
 # ── Review fixes ─────────────────────────────────────────────────────────

@@ -63,6 +63,7 @@ and timestamp.
 | CSV, TSV downloads | adjacent `.prov.json` sidecar | `_marked_files` |
 | PNG images from tools | XMP packet in an `iTXt` chunk | `mark_png` |
 | Plotly charts | figure `meta` block plus a visible caption | `mark_figure` |
+| Dashboards | record in the element props and `data-ai-provenance`, plus a visible caption | `dashboard_props` |
 | Rendered page | `<meta name="ai-generated">` and `data-ai-generated` on non-user steps | `orionbelt_chat/public/header.js` |
 
 Pinned by `tests/test_ai_provenance.py`.
