@@ -37,9 +37,14 @@ A production-ready chat application that connects to OrionBelt Analytics and Ori
 <p align="center"><em>Full pipeline — schema analysis, ontology generation, semantic enrichment & file download</em></p>
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/ralforion/orionbelt-chat/main/assets/OrionBelt_Chat_3_Charts.jpg" alt="OrionBelt Chat — Interactive Plotly charts" width="800">
+  <img src="https://raw.githubusercontent.com/ralforion/orionbelt-chat/main/assets/OrionBelt_Chat_3_Dashboard.jpg" alt="OrionBelt Chat — an interactive Perspective dashboard beside the chat" width="800">
 </p>
-<p align="center"><em>Interactive charts — heatmap, line & grouped bar rendered natively via Plotly.js</em></p>
+<p align="center"><em>Dashboards — KPI tiles, line, heatmap & bar charts drawn by Perspective beside the chat, each naming the query result it draws</em></p>
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/ralforion/orionbelt-chat/main/assets/OrionBelt_Chat_4_Dashboard_Rows.jpg" alt="OrionBelt Chat — a dashboard result's query and its rows" width="800">
+</p>
+<p align="center"><em>Traceable — each result's query and its rows, as the query returned them, one click away</em></p>
 
 ## Key Features
 

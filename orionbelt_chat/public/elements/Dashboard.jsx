@@ -282,7 +282,7 @@ export default function Dashboard() {
   );
 
   const notes = Object.entries(props.tables).map(([id, t]) => {
-    const rows = `${t.rows.toLocaleString()} rows`;
+    const rows = `${t.rows.toLocaleString()} ${t.rows === 1 ? "row" : "rows"}`;
     const size = t.truncated ? `first ${rows} of a larger result` : rows;
     return { id, text: `${id} · ${t.source || "query"} · ${size}`, query: t.query };
   });
