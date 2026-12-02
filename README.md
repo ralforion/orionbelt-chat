@@ -74,7 +74,19 @@ A production-ready chat application that connects to OrionBelt Analytics and Ori
 - **Switch skills on and off** - A **Skills** button sits right of **Upload** under the message box, so it is in reach however long the chat gets; it opens a floating, scrollable checklist of every skill with its description and where it comes from — `local` or the server's name — plus *All* / *None*. Unticking one takes it out of the running chat at once, history kept; the choice is remembered in this browser (a cookie), so it carries into the next chat and is each user's own on a shared deployment. The greeting shows how many are on, with a **Manage** button to the same pane
 - **Visible** - A skill that was skipped is named in the greeting with the reason. Loading a skill shows as a **Skill: name** step, and the answer it shaped ends with a *Skills used* line
 
-### Interactive Charts
+### Interactive Dashboards
+
+- **Query results, charted beside the chat** - Ask for a chart or a dashboard and it opens in a pane to the right of the conversation, drawn in the browser by [Perspective](https://perspective-dev.github.io): line, bar, area, scatter, heatmap, treemap and sunburst charts, and pivot tables. Drag the pane wider and the views sit side by side; a card in the chat opens the dashboard again
+- **The rows never pass through the model twice** - Every query result that holds a table (OrionBelt Analytics `execute_sql_query`, OrionBelt Semantic Layer `execute_query`, or the same shapes from any MCP server) is kept by the chat under an id such as `r1`. The assistant lays out a dashboard by naming those ids in its `show_dashboard` tool, so a chart shows exactly the rows the query returned, and drawing one costs a few lines of JSON instead of every row
+- **Explore without another turn** - Re-pivot, filter, sort or switch the chart type of any view in the pane itself
+- **Change it in the chat or by hand** - Ask the assistant to change a dashboard and it is redrawn in place. What you change by hand is kept: the dashboard reopens as you left it, and the assistant is told what it shows now with your next message, so *"in the chart I just changed, show revenue next to orders"* works
+- **Traceable** - Each chart's title names the result it draws, *Orders by region (r2)*. Under the dashboard, each result's line shows its query on hover and opens its rows, as the query returned them, in a data grid
+- **Self-correcting** - A layout that names a result or a column that does not exist goes back to the assistant with the ones that do, so it fixes the layout, or runs the query it needs, instead of drawing an empty chart
+- **Loads on demand** - Perspective (WebAssembly, about 5 MB) loads from a CDN the first time a dashboard opens; `PERSPECTIVE_CDN_URL` points it at a mirror for deployments without internet access. No Python dependency is added
+
+### Charts from MCP Tools
+
+Charts an MCP tool draws itself, such as OrionBelt Analytics' `generate_chart`, still render inline:
 
 - **Native Plotly rendering** - Charts render inline via Chainlit's bundled Plotly.js (no Python plotly package needed)
 - **FastMCP Apps integration** - Fetches chart data from `ui://` resource URIs returned by MCP tools
@@ -719,10 +731,16 @@ Connect to my PostgreSQL database at localhost
 Analyze the schema and show me all tables with their relationships
 ```
 
-**Query with charts:**
+**Dashboards:**
 
 ```
-Show me revenue by product category as a bar chart
+How did revenue and orders develop by region over 2024? Visualize it.
+```
+
+**Change a dashboard:**
+
+```
+Make the orders chart a bar chart of totals per region, and limit the revenue chart to EU and US
 ```
 
 **Download an ontology:**
@@ -780,6 +798,7 @@ Create an OBML model for customer analytics with metrics for revenue, order coun
 - **Chainlit 2.10+** - Chat UI framework with streaming, steps, and settings
 - **Pydantic AI 2.10+** - Agent framework with node-by-node iteration (`agent.iter()`)
 - **MCP Transport** - Stdio (local subprocess) or Streamable HTTP (remote) per server
+- **Dashboards** - Tabular tool results kept per chat by the MCP `process_tool_call` hook; the `show_dashboard` tool lays out Perspective views over them, validated against the kept columns, and Chainlit's side pane draws them (`orionbelt_chat/dashboards.py`, `public/elements/Dashboard.jsx`)
 - **Chart Renderer** - Native Plotly rendering from FastMCP Apps `ui://` resources
 - **Mermaid Renderer** - Client-side diagram rendering via Mermaid.js CDN
 - **File Downloads** - Auto-detect downloadable content (TTL, JSON, CSV, SQL) in tool results
