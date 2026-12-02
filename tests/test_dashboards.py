@@ -13,6 +13,7 @@ from unittest.mock import AsyncMock, patch
 import chainlit.element
 import pytest
 from pydantic_ai import ModelRetry, RunContext
+from pydantic_ai.messages import ModelRequest, ToolReturnPart, UserPromptPart
 from pydantic_ai.models.test import TestModel
 from pydantic_ai.usage import RunUsage
 
@@ -179,10 +180,33 @@ class TestStore:
         assert value == {RESULT_ID_KEY: "r1", **OBA_RESULT}
         assert store.get("r1").source == "execute_sql_query"
 
-    def test_json_text_comes_back_as_data(self):
-        value = keep_table("execute_query", OBSL_RESULT, ResultStore())
-        assert value[RESULT_ID_KEY] == "r1"
-        assert value["rows"][0][0] == "Bikes"
+    def test_json_text_stays_text_as_the_server_wrote_it(self):
+        text = json.dumps(json.loads(OBSL_RESULT), indent=2)
+        value = keep_table("execute_query", "\n" + text, ResultStore())
+        assert isinstance(value, str)
+        assert value.startswith('\n{"chat_result_id": "r1", ')
+        assert value.endswith(text[1:])
+        assert json.loads(value) == {RESULT_ID_KEY: "r1", **json.loads(OBSL_RESULT)}
+
+    def test_a_text_result_is_still_trimmed_once_old(self):
+        # Made a dict, a result went out whole with every later request:
+        # history trimming shortens text only.
+        rows = [[f"product {i}", f"{i}.50", i, None] for i in range(20_000)]
+        big = json.dumps({**json.loads(OBSL_RESULT), "rows": rows})
+        kept = keep_table("execute_query", big, ResultStore())
+        messages = [
+            ModelRequest(
+                parts=[ToolReturnPart(tool_name="execute_query", content=kept, tool_call_id="1")]
+            ),
+            *(
+                ModelRequest(parts=[UserPromptPart(content=f"turn {i}")])
+                for i in range(app.HISTORY_KEEP_RECENT)
+            ),
+        ]
+        (trimmed,) = app._trim_history(messages)[0].parts
+        assert isinstance(trimmed.content, str)
+        assert len(trimmed.content) < 1_000
+        assert trimmed.content.startswith('{"chat_result_id": "r1"')
 
     def test_other_results_pass_unchanged(self):
         store = ResultStore()

@@ -126,6 +126,8 @@ export default function Dashboard() {
   const viewers = useRef([]);
   const tablesById = useRef({});
   const inspector = useRef(null);
+  // Settles once the rows grid has let go of its view on a table.
+  const inspectorReleased = useRef(Promise.resolve());
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
   // The result whose rows are open, if any.
@@ -137,15 +139,33 @@ export default function Dashboard() {
     const tables = [];
     const listening = new AbortController();
     const timers = [];
+    // Kept here, not read from the refs at the end: React clears callback
+    // refs before it runs this effect's cleanup, and a viewer not deleted
+    // keeps its WebAssembly memory, and its view on the table, for good.
+    const shownViewers = [...viewers.current];
+    // Per view, its save, and which views have a change waiting out SAVE_DELAY_MS.
+    const saves = [];
+    const pending = new Set();
 
-    // Viewers hold views on the tables, so they go first.
+    // Changes still waiting are saved first, while their viewers can still
+    // say what they show; then the viewers, which hold views on the tables;
+    // then the tables. Closing the pane or switching dashboards right after a
+    // change would otherwise lose it, for the server and the model alike.
     const dispose = () => {
       if (disposed) return;
       disposed = true;
-      const shown = [...viewers.current, inspector.current].filter(Boolean);
-      Promise.all(shown.map((v) => v.delete().catch(() => {}))).then(() =>
-        Promise.all(tables.map((t) => t.delete().catch(() => {})))
-      );
+      timers.forEach(clearTimeout);
+      const flushed = [...pending].map((i) => saves[i]());
+      Promise.allSettled(flushed)
+        .then(() =>
+          Promise.all([
+            ...[...shownViewers, inspector.current]
+              .filter(Boolean)
+              .map((v) => v.delete().catch(() => {})),
+            inspectorReleased.current,
+          ])
+        )
+        .then(() => Promise.all(tables.map((t) => t.delete().catch(() => {}))));
     };
 
     (async () => {
@@ -161,7 +181,7 @@ export default function Dashboard() {
       tablesById.current = made;
       await Promise.all(
         props.views.map(async (view, i) => {
-          const viewer = viewers.current[i];
+          const viewer = shownViewers[i];
           await viewer.load(made[view.table]);
           await viewer.restore({
             ...view.config,
@@ -177,21 +197,24 @@ export default function Dashboard() {
       // reopens as they left it and the model hears of it. Compared with what
       // was last saved, so a theme switch or the settings panel saves nothing.
       props.views.forEach(async (view, i) => {
-        const viewer = viewers.current[i];
+        const viewer = shownViewers[i];
         let last = JSON.stringify(layoutOf(await viewer.save(), view.table));
-        const save = async () => {
+        saves[i] = async () => {
+          pending.delete(i);
           const layout = layoutOf(await viewer.save(), view.table);
           const json = JSON.stringify(layout);
           if (json === last) return;
           last = json;
-          callAction({
+          await callAction({
             name: props.save_action,
             payload: { id: props.id, revision: props.revision, view: i, config: layout },
           }).catch(() => {});
         };
         const changed = () => {
+          if (disposed) return;
+          pending.add(i);
           clearTimeout(timers[i]);
-          timers[i] = setTimeout(save, SAVE_DELAY_MS);
+          timers[i] = setTimeout(saves[i], SAVE_DELAY_MS);
         };
         for (const event of ["perspective-config-update", "perspective-column-style-change"]) {
           viewer.addEventListener(event, changed, { signal: listening.signal });
@@ -205,24 +228,26 @@ export default function Dashboard() {
     });
 
     const observer = new MutationObserver(() => {
-      for (const v of viewers.current) v?.restore({ theme: pageTheme() }).catch(() => {});
+      for (const v of shownViewers) v.restore({ theme: pageTheme() }).catch(() => {});
     });
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
 
     return () => {
       live = false;
       listening.abort();
-      timers.forEach(clearTimeout);
       observer.disconnect();
       dispose();
     };
   }, []);
 
   // The grid for the result whose rows are open: the same table the views
-  // draw, so its rows are not loaded twice. Let go when the dialog closes.
+  // draw, so its rows are not loaded twice. Let go when the dialog closes,
+  // and before the tables when the dashboard goes (see dispose).
   const inspectorRef = useCallback(
     (el) => {
-      if (inspector.current && inspector.current !== el) inspector.current.delete().catch(() => {});
+      if (inspector.current && inspector.current !== el) {
+        inspectorReleased.current = inspector.current.delete().catch(() => {});
+      }
       inspector.current = el;
       const table = inspecting && tablesById.current[inspecting];
       if (!el || !table) return;

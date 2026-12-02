@@ -11,6 +11,7 @@ subprocess is the fake MCP server in ``fake_mcp_server.py``.
 """
 
 import asyncio
+import json
 import sys
 import time
 from pathlib import Path
@@ -614,8 +615,10 @@ class TestDashboards:
             if not returns:
                 return ModelResponse(parts=[ToolCallPart(tool_name=query_tool, args={})])
             if len(returns) == 1:
-                seen.append(returns[0].content)
-                result_id = returns[0].content[dashboards.RESULT_ID_KEY]
+                content = returns[0].content
+                # JSON text stays text, so history trimming still applies to it.
+                seen.append(json.loads(content) if isinstance(content, str) else content)
+                result_id = seen[0][dashboards.RESULT_ID_KEY]
                 args = {"title": "T", "views": [{"result_id": result_id, **view}]}
                 return ModelResponse(parts=[ToolCallPart(tool_name="show_dashboard", args=args)])
             return ModelResponse(parts=[TextPart("done")])
@@ -655,6 +658,7 @@ class TestDashboards:
 
     async def test_rows_as_arrays_in_json_text(self, monkeypatch):
         seen, props = await self._dashboard(monkeypatch, "run_semantic_query", {})
+        assert isinstance(seen, dict) and seen["rows"][0] == ["Bikes", "39.76"]
         assert seen["chat_result_id"] == "r1"
         table = props["tables"]["r1"]
         assert table["schema"] == {"Category": "string", "Margin": "float"}

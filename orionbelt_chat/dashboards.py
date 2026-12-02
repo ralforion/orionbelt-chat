@@ -487,9 +487,9 @@ def keep_table(
 ) -> Any:
     """Keep the table in a tool result, and tell the model its id.
 
-    Returns *value* with ``chat_result_id`` added first, or unchanged when it
-    holds no table or there is no session to keep it in. *args* are the
-    call's, for the query it ran.
+    Returns *value* with ``chat_result_id`` added first, in the form it came
+    in (JSON text stays text), or unchanged when it holds no table or there
+    is no session to keep it in. *args* are the call's, for the query it ran.
     """
     store = store if store is not None else session_results()
     if store is None:
@@ -497,8 +497,7 @@ def keep_table(
     table = read_table(value)
     if table is None:
         return value
-    if isinstance(value, str):
-        value = json.loads(value)
+    fields = json.loads(value) if isinstance(value, str) else value
     result_id = store.add(
         Table(
             table.schema,
@@ -506,7 +505,7 @@ def keep_table(
             table.row_count,
             table.truncated,
             source=tool_name,
-            query=_query_of(value, args),
+            query=_query_of(fields, args),
         )
     )
     logger.info(
@@ -516,7 +515,23 @@ def keep_table(
         table.row_count,
         len(table.schema),
     )
+    if isinstance(value, str):
+        # Text stays text: history trimming shortens old text results and
+        # leaves structured ones whole, so a result made a dict here would go
+        # out, every row of it, with every later request.
+        return _with_result_id(value, result_id)
     return {RESULT_ID_KEY: result_id, **value}
+
+
+def _with_result_id(text: str, result_id: str) -> str:
+    """*text*, a JSON object, with the result id as its first member.
+
+    Spliced in rather than re-serialised: the rest stays as the server wrote
+    it, and the id leads, so it survives trimming, which keeps the head.
+    """
+    body = text.lstrip()
+    lead = text[: len(text) - len(body)]
+    return f"{lead}{{{json.dumps(RESULT_ID_KEY)}: {json.dumps(result_id)}, {body[1:]}"
 
 
 # ── The model's layout ─────────────────────────────────────────────────────
