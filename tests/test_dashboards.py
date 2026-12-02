@@ -427,6 +427,16 @@ class TestElementProps:
             "action": "open_dashboard",
         }
 
+    def test_every_plugin_the_model_may_name_is_loaded(self):
+        # A plugin the element does not import leaves the view blank.
+        from typing import get_args
+
+        element = (PACKAGE / "public" / "elements" / f"{DASHBOARD_ELEMENT}.jsx").read_text()
+        own_package = {"Datagrid": "viewer-datagrid", "Summary": "viewer-summary"}
+        for plugin in get_args(dashboards.Plugin):
+            package = own_package.get(plugin, "viewer-charts")
+            assert f'pkg("{package}",' in element, f"{plugin} needs {package}"
+
     def test_the_elements_ship_with_the_package(self):
         elements = PACKAGE / "public" / "elements"
         assert (elements / f"{DASHBOARD_ELEMENT}.jsx").is_file()

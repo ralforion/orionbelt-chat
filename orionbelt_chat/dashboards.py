@@ -104,6 +104,7 @@ ColumnType = Literal["string", "integer", "float", "boolean", "date", "datetime"
 
 Plugin = Literal[
     "Datagrid",
+    "Summary",
     "Y Bar",
     "X Bar",
     "Y Line",
@@ -577,6 +578,8 @@ class DashboardView(BaseModel):
         default="Datagrid",
         description=(
             "How to draw it. Datagrid: a table, or a pivot table with group_by/split_by. "
+            "Summary: KPI tiles, one per column in columns showing its total (its aggregate "
+            "applies, e.g. avg); split_by draws a tile per value. "
             "Y Bar, X Bar, Y Line, Y Area, Y Scatter: group_by is the category axis, "
             "columns the measures, split_by one series per value. X/Y Line, X/Y Scatter: "
             "columns are positional [x, y, color, size]. Heatmap: group_by along the x axis, "

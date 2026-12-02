@@ -90,6 +90,7 @@ function loadPerspective({ cdn, version }) {
         importModule(pkg("client", "cdn/perspective.js")),
         importModule(pkg("viewer-datagrid", "cdn/perspective-viewer-datagrid.js")),
         importModule(pkg("viewer-charts", "cdn/perspective-viewer-charts.js")),
+        importModule(pkg("viewer-summary", "cdn/perspective-viewer-summary.js")),
       ]);
       return client.default.worker();
     })();
