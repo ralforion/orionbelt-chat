@@ -8,7 +8,8 @@ import httpx
 from mcp.client.stdio import get_default_environment
 from pydantic_ai.mcp import MCPToolset, StdioTransport, StreamableHttpTransport
 
-from .file_uploads import process_tool_call
+from .dashboards import keep_table
+from .file_uploads import process_tool_call as substitute_uploads
 from .mcp_config import USER_AUTH, ServerDef, load_server_defs
 from .mcp_elicitation import Prompt, make_elicitation_handler
 from .mcp_sampling import enable_sampling_tools
@@ -20,6 +21,17 @@ logger = logging.getLogger(__name__)
 #: The signed-in user's bearer auth, given a server's scope: None for the
 #: sign-in's own token, else a token for that scope alone.
 UserAuth = Callable[[str | None], httpx.Auth]
+
+
+async def process_tool_call(ctx: Any, call_tool: Any, name: str, tool_args: dict[str, Any]) -> Any:
+    """pydantic-ai ``process_tool_call`` hook, wired into every MCP toolset.
+
+    On the way in, ``@upload:`` handles become the uploaded file's content. On
+    the way out, a result that holds a table is kept for dashboards and
+    carries its id to the model (see :mod:`orionbelt_chat.dashboards`).
+    """
+    value = await substitute_uploads(ctx, call_tool, name, tool_args)
+    return keep_table(name, value, args=tool_args)
 
 
 def _is_url(value: str) -> bool:
@@ -138,7 +150,8 @@ def _make_server(
             elicitation_handler=elicitation_handler,
             # Expands `@upload:` handles into the uploaded file's content, so a
             # dropped OBSL model or ontology reaches the server in full without
-            # ever passing through the model's context.
+            # ever passing through the model's context; keeps tabular results
+            # for dashboards, so their rows need not pass through it twice.
             process_tool_call=process_tool_call,
         )
     )

@@ -9,6 +9,36 @@ Releases before 1.7.0 are described on the
 
 ## [Unreleased]
 
+### Added
+- **Dashboards of query results, beside the chat.** A tool result that holds
+  a table (OrionBelt Analytics `execute_sql_query`, OrionBelt Semantic Layer
+  `execute_query`, or any server returning the same shapes) is kept for the
+  chat under a `chat_result_id` the model sees. The new `show_dashboard` tool
+  lays out views over those ids, and the chat draws them with
+  [Perspective](https://perspective-dev.github.io) in a pane on the right:
+  line, bar, area, scatter, heatmap, treemap and sunburst charts, and pivot
+  tables, which the user can re-pivot, filter and restyle without another
+  turn. The rows never pass through the model a second time, so a chart shows
+  exactly what the query returned, and drawing one costs a few lines of JSON
+  instead of every row. A card in the chat opens the dashboard again.
+  Perspective loads in the browser from `PERSPECTIVE_CDN_URL` (jsDelivr by
+  default; point it at a mirror for offline deployments).
+- **Change a dashboard in the chat or by hand, and both sides know.** Asked
+  to change a dashboard, the model redraws it in place by its id (`d1`, ...),
+  and its card in the chat follows. What the user changes in the pane is
+  saved back: the dashboard reopens as they left it, and the model is told
+  what it shows now with their next message. Each chart's title names the
+  result it draws, "Orders by region (r2)". Under the dashboard each result's
+  line shows its query on hover, and opens its rows, as the query returned
+  them, in a data grid.
+
+### Fixed
+- **The AI-generated caption names the version actually running.** It read
+  the installed package metadata, which an editable or source install keeps
+  from when it was installed, so a checkout updated to 1.8.0 still said
+  v1.7.1 until its environment was synced. A source checkout (and the
+  Docker image) now reads `pyproject.toml`; a wheel reads its own metadata.
+
 ## [1.8.0] - 2026-11-29
 
 ### Added

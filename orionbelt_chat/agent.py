@@ -5,6 +5,7 @@ from collections.abc import Sequence
 
 from pydantic_ai import Agent
 
+from .dashboards import dashboard_toolset
 from .prompts import load_system_prompt
 from .providers import resolve_model
 from .skills import Skill, skills_toolset
@@ -79,6 +80,8 @@ def make_agent(
     llm_model = resolve_model(provider, model)
 
     all_toolsets = list(toolsets or [])
+    # Always offered: it draws results the MCP servers return, kept per chat.
+    all_toolsets.append(dashboard_toolset())
     skill_tools = skills_toolset(skills)
     if skill_tools is not None:
         all_toolsets.append(skill_tools)

@@ -451,6 +451,8 @@
 })();
 
 // Element side panel: opened only on request, and closed by the same pill.
+// A dashboard is the other request: the server opens it in the panel itself
+// (orionbelt_chat/dashboards.py), titled with DASHBOARD_PREFIX.
 //
 // Chainlit opens it on its own — an effect watching the message elements sets
 // the side view whenever any element has display "side", with the *last*
@@ -466,6 +468,9 @@
 (function elementSidePanel() {
   var root = document.documentElement;
   var openedFor = null; // label of the pill the user opened, if any
+  var showingDashboard = false;
+  // Keep in step with PANE_TITLE_PREFIX in orionbelt_chat/dashboards.py.
+  var DASHBOARD_PREFIX = "Dashboard · ";
   var clickedAt = 0; // when, so a swap in progress is not mistaken for a reopen
 
   function panel() {
@@ -495,10 +500,18 @@
   // the pill last clicked was not opened by that click.
   var SETTLE_MS = 600;
 
+  function isDashboard() {
+    var open = panel();
+    return !!open && open.textContent.trim().indexOf(DASHBOARD_PREFIX) === 0;
+  }
+
   function unrequested() {
     var body = document.getElementById("side-view-content");
     // The merged view is never what anyone asked for, whatever it is titled.
     if (body && body.children.length > 1) return true;
+    // Opened by the server for a dashboard, never by the merging effect,
+    // which titles the panel after a side element: a server's tool list.
+    if (isDashboard()) return false;
     // Clicking a second pill while one is open leaves the old title on screen
     // for a frame or two; that is a swap in progress, not a reopen.
     if (Date.now() - clickedAt < SETTLE_MS) return false;
@@ -552,12 +565,21 @@
   new MutationObserver(function () {
     if (!panel()) {
       // Gone — dismissed by us, or closed with the panel's own button.
-      if (openedFor) {
+      if (openedFor || showingDashboard) {
         openedFor = null;
+        showingDashboard = false;
         markRequested(false);
       }
       return;
     }
+    if (isDashboard() && !unrequested()) {
+      // A dashboard replaces whatever pill the panel was opened for.
+      openedFor = null;
+      showingDashboard = true;
+      markRequested(true);
+      return;
+    }
+    showingDashboard = false;
     dismissAutoOpen(0);
   }).observe(document.body, { childList: true, subtree: true });
 })();
