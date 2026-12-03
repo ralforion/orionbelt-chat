@@ -46,6 +46,11 @@ A production-ready chat application that connects to OrionBelt Analytics and Ori
 </p>
 <p align="center"><em>Traceable — each result's query and its rows, as the query returned them, one click away</em></p>
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/ralforion/orionbelt-chat/main/assets/OrionBelt_Chat_5_Graph.jpg" alt="OrionBelt Chat — a SPARQL result from OrionBelt Ontology Builder drawn as a graph" width="800">
+</p>
+<p align="center"><em>Graphs — a SPARQL result from OrionBelt Ontology Builder: each named pizza linked to its toppings, the shared ones at the centre</em></p>
+
 ## Key Features
 
 ### Multi-Provider LLM Support
