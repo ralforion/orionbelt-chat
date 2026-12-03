@@ -24,7 +24,7 @@
 
 A production-ready chat application that connects to OrionBelt Analytics and OrionBelt Semantic Layer MCP servers, providing a conversational interface for database analysis, semantic modeling, and interactive data visualization. Built with Chainlit and Pydantic AI, supporting multiple LLM providers (cloud and local).
 
-> **Better Together:** Works seamlessly with [**OrionBelt Analytics**](https://github.com/ralfbecher/orionbelt-analytics) and [**OrionBelt Semantic Layer**](https://github.com/ralfbecher/orionbelt-semantic-layer). Connect to both MCP servers simultaneously for schema-aware ontology generation, semantic modeling, guaranteed-correct SQL compilation, and interactive chart rendering.
+> **Better Together:** Works seamlessly with [**OrionBelt Analytics**](https://github.com/ralfbecher/orionbelt-analytics) and [**OrionBelt Semantic Layer**](https://github.com/ralfbecher/orionbelt-semantic-layer). Connect to both MCP servers simultaneously for schema-aware ontology generation, semantic modeling, guaranteed-correct SQL compilation, and interactive chart rendering. Add [**OrionBelt Ontology Builder**](https://github.com/ralfbecher/orionbelt-ontology-builder) to ask the ontology open in it, and see its SPARQL results as graphs, charts and tables.
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/ralforion/orionbelt-chat/main/assets/OrionBelt_Chat_1_Start.jpg" alt="OrionBelt Chat — Startup with connected MCP servers" width="800">
@@ -82,12 +82,14 @@ A production-ready chat application that connects to OrionBelt Analytics and Ori
 ### Interactive Dashboards
 
 - **Query results, charted beside the chat** - Ask for a chart or a dashboard and it opens in a pane to the right of the conversation, drawn in the browser by [Perspective](https://perspective-dev.github.io), with every chart it ships: vertical and horizontal bars, line, area, scatter, X/Y line and scatter, heatmap, treemap, sunburst, OHLC and candlestick, plus KPI tiles and tables or pivot tables. Drag the pane wider and the views sit side by side; a card in the chat opens the dashboard again
-- **The rows never pass through the model twice** - Every query result that holds a table (OrionBelt Analytics `execute_sql_query`, OrionBelt Semantic Layer `execute_query`, or the same shapes from any MCP server) is kept by the chat under an id such as `r1`. The assistant lays out a dashboard by naming those ids in its `show_dashboard` tool, so a chart shows exactly the rows the query returned, and drawing one costs a few lines of JSON instead of every row
+- **The rows never pass through the model twice** - Every query result that holds a table (OrionBelt Analytics `execute_sql_query`, OrionBelt Semantic Layer `execute_query`, OrionBelt Ontology Builder `sparql_query`, or the same shapes from any MCP server) is kept by the chat under an id such as `r1`. The assistant lays out a dashboard by naming those ids in its `show_dashboard` tool, so a chart shows exactly the rows the query returned, and drawing one costs a few lines of JSON instead of every row
+- **Graphs of how things link** - A SPARQL CONSTRUCT or DESCRIBE result, or any two columns that name related things (a class and its superclass), is drawn as a network by [vis-network](https://visjs.github.io/vis-network/docs/network/): things as dots sized by their links, so the hubs read at a glance, literals as boxes of text, and each link labelled by its predicate. Drag, zoom, and hover for full IRIs
+- **SPARQL results keep their types** - RDF literals from the OrionBelt Ontology Builder arrive as their values: a count as a number to chart, an `xsd:date` as a date, a language-tagged label as its text
 - **Explore without another turn** - Re-pivot, filter, sort or switch the chart type of any view in the pane itself
 - **Change it in the chat or by hand** - Ask the assistant to change a dashboard and it is redrawn in place. What you change by hand is kept: the dashboard reopens as you left it, and the assistant is told what it shows now with your next message, so *"in the chart I just changed, show revenue next to orders"* works
 - **Traceable** - Each chart's title names the result it draws, *Orders by region (r2)*. Under the dashboard, each result's line shows its query on hover and opens its rows, as the query returned them, in a data grid
 - **Self-correcting** - A layout that names a result or a column that does not exist goes back to the assistant with the ones that do, so it fixes the layout, or runs the query it needs, instead of drawing an empty chart
-- **Loads on demand** - Perspective (WebAssembly, about 5 MB) loads from a CDN the first time a dashboard opens; `PERSPECTIVE_CDN_URL` points it at a mirror for deployments without internet access. No Python dependency is added
+- **Loads on demand** - Perspective (WebAssembly, about 5 MB) loads from a CDN the first time a dashboard opens, and vis-network (about 650 KB) the first time a graph does; `PERSPECTIVE_CDN_URL` points both at a mirror for deployments without internet access. No Python dependency is added
 
 ### Charts from MCP Tools
 
@@ -292,6 +294,27 @@ The demos in the example file, and where their keys come from:
 | [Fetch](https://github.com/modelcontextprotocol/servers/tree/main/src/fetch) — a URL as markdown | stdio (`uvx`) | none |
 | [Filesystem](https://github.com/modelcontextprotocol/servers/tree/main/src/filesystem) — files under a directory you name | stdio (`npx`) | none |
 
+**OrionBelt Ontology Builder:** to ask the ontology open in the
+[Ontology Builder](https://github.com/ralfbecher/orionbelt-ontology-builder),
+start the app (1.34 or later) with its API and open it in the browser once,
+then add its MCP server, which finds the running app by itself:
+
+```bash
+pip install "orionbelt-ontology-builder[api]>=1.34"
+orionbelt-ontology-builder --api
+```
+
+```yaml
+servers:
+  - name: OrionBelt Ontology Builder
+    command: orionbelt-ontology-builder-mcp
+```
+
+Its `sparql_query` results are kept for dashboards like any query's: a
+CONSTRUCT's triples drawn as a graph, a SELECT as charts, KPI tiles or a
+table. It can also change the ontology; each change is one step in the app's
+undo history.
+
 `${VAR}` in an `endpoint`, `headers`, `command`, `args` or `env` value is
 replaced by that environment variable — or by the matching line in a `.env`.
 So an API key is *named* in `mcp_servers.yaml` and *stored* in `.env`, and the
@@ -440,7 +463,7 @@ file; see [`.env.example`](./.env.example) for a copyable starting point.
 |---|---|---|
 | `SYSTEM_PROMPT_FILE` | _(empty)_ | Prompt file to load; defaults to the `system_prompt.md` shipped in the package |
 | `SKILLS_DIR` | _(empty)_ | Directories of Agent Skills, separated like `PATH`. When empty, `skills/` in the working directory and in the app root are used |
-| `PERSPECTIVE_CDN_URL` | `https://cdn.jsdelivr.net/npm` | Where the browser loads Perspective from for dashboards of query results. A mirror must keep the npm layout, `@perspective-dev/<package>@<version>/` |
+| `PERSPECTIVE_CDN_URL` | `https://cdn.jsdelivr.net/npm` | Where the browser loads Perspective, and vis-network for graphs, from for dashboards of query results. A mirror must keep the npm layout, `@perspective-dev/<package>@<version>/` and `vis-network@<version>/` |
 | `TOOL_CALL_TIMEOUT_SECONDS` | `300` | Budget for the whole tool-call phase of one agent turn, including any sampling round-trips |
 | `MCP_REQUEST_TIMEOUT_SECONDS` | `300` | Per-request MCP transport timeout. Must be at least as large as your slowest single tool call |
 
@@ -748,6 +771,12 @@ How did revenue and orders develop by region over 2024? Visualize it.
 Make the orders chart a bar chart of totals per region, and limit the revenue chart to EU and US
 ```
 
+**Graph an ontology** (OrionBelt Ontology Builder):
+
+```
+Show the subclass hierarchy under PizzaTopping as a graph, next to a bar chart of how many direct subclasses each topping category has
+```
+
 **Download an ontology:**
 
 ```
@@ -803,7 +832,7 @@ Create an OBML model for customer analytics with metrics for revenue, order coun
 - **Chainlit 2.10+** - Chat UI framework with streaming, steps, and settings
 - **Pydantic AI 2.10+** - Agent framework with node-by-node iteration (`agent.iter()`)
 - **MCP Transport** - Stdio (local subprocess) or Streamable HTTP (remote) per server
-- **Dashboards** - Tabular tool results kept per chat by the MCP `process_tool_call` hook; the `show_dashboard` tool lays out Perspective views over them, validated against the kept columns, and Chainlit's side pane draws them (`orionbelt_chat/dashboards.py`, `public/elements/Dashboard.jsx`)
+- **Dashboards** - Tabular tool results kept per chat by the MCP `process_tool_call` hook; the `show_dashboard` tool lays out Perspective views, or vis-network graphs, over them, validated against the kept columns, and Chainlit's side pane draws them (`orionbelt_chat/dashboards.py`, `public/elements/Dashboard.jsx`)
 - **Chart Renderer** - Native Plotly rendering from FastMCP Apps `ui://` resources
 - **Mermaid Renderer** - Client-side diagram rendering via Mermaid.js CDN
 - **File Downloads** - Auto-detect downloadable content (TTL, JSON, CSV, SQL) in tool results
@@ -1047,7 +1076,7 @@ uv sync --frozen --no-dev
 
 - [**OrionBelt Analytics**](https://github.com/ralfbecher/orionbelt-analytics) - MCP server for database analysis and ontology generation
 - [**OrionBelt Semantic Layer**](https://github.com/ralfbecher/orionbelt-semantic-layer) - MCP server for OBML models and semantic SQL compilation
-- [**OrionBelt Ontology Builder**](https://github.com/ralfbecher/orionbelt-ontology-builder) - Visual ontology editor (Streamlit app)
+- [**OrionBelt Ontology Builder**](https://github.com/ralfbecher/orionbelt-ontology-builder) - Visual ontology editor (Streamlit app), with an MCP server onto the ontology open in it
 
 ### Frameworks
 

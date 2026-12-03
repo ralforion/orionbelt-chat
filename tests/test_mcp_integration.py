@@ -596,7 +596,7 @@ class TestDashboards:
     """
 
     @staticmethod
-    async def _dashboard(monkeypatch, query_tool: str, view: dict):
+    async def _dashboard(monkeypatch, query_tool: str, view: dict, query_args: dict | None = None):
         from orionbelt_chat import dashboards, mcp_servers
         from orionbelt_chat.provenance import provenance_record
 
@@ -613,7 +613,8 @@ class TestDashboards:
                 if isinstance(part, ToolReturnPart)
             ]
             if not returns:
-                return ModelResponse(parts=[ToolCallPart(tool_name=query_tool, args={})])
+                call = ToolCallPart(tool_name=query_tool, args=query_args or {})
+                return ModelResponse(parts=[call])
             if len(returns) == 1:
                 content = returns[0].content
                 # JSON text stays text, so history trimming still applies to it.
@@ -665,3 +666,23 @@ class TestDashboards:
         assert table["data"]["Margin"] == [39.76, 14.96]
         # The SQL the result reports, shown on hover under the dashboard.
         assert table["query"] == "SELECT category, margin FROM sales"
+
+    async def test_sparql_triples_as_a_graph(self, monkeypatch):
+        from orionbelt_chat import dashboards
+
+        query = "CONSTRUCT { ?s ?p ?o } WHERE { ?s ?p ?o } LIMIT 3"
+        seen, props = await self._dashboard(
+            monkeypatch, "sparql_query", {"plugin": "Graph"}, {"query": query}
+        )
+        assert seen["chat_result_id"] == "r1"
+        table = props["tables"]["r1"]
+        assert table["schema"] == {"subject": "string", "predicate": "string", "object": "string"}
+        # Literals as their text, as the graph labels them.
+        assert table["data"]["object"] == ["http://example.org/onto#Person", "Person", "2024-05-01"]
+        # The query the call ran, there being no SQL in a SPARQL result.
+        assert table["query"] == query
+        assert props["views"][0]["config"] == {
+            "plugin": "Graph",
+            "columns": ["subject", "object", "predicate"],
+        }
+        assert props["network"]["version"] == dashboards.VIS_NETWORK_VERSION

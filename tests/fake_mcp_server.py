@@ -75,6 +75,32 @@ def run_semantic_query() -> str:
 
 
 @mcp.tool()
+def sparql_query(query: str = "CONSTRUCT { ?s ?p ?o } WHERE { ?s ?p ?o }") -> dict:
+    """Return triples the way OrionBelt Ontology Builder's sparql_query does (1.34 on).
+
+    Typed cells: IRIs in full, and a literal JSON has no type for as
+    ``{"value", "lang"}`` or ``{"value", "datatype"}``.
+    """
+    ex = "http://example.org/onto#"
+    rdfs = "http://www.w3.org/2000/01/rdf-schema#"
+    date = {"value": "2024-05-01", "datatype": "http://www.w3.org/2001/XMLSchema#date"}
+    rows = [
+        [ex + "Employee", rdfs + "subClassOf", ex + "Person"],
+        [ex + "Person", rdfs + "label", {"value": "Person", "lang": "en"}],
+        [ex + "Person", ex + "since", date],
+    ]
+    return {
+        "form": "CONSTRUCT",
+        "columns": ["subject", "predicate", "object"],
+        "rows": rows,
+        "row_count": len(rows),
+        "truncated": False,
+        "timed_out": False,
+        "engine": "rdflib",
+    }
+
+
+@mcp.tool()
 def render_chart() -> Image:
     """Return binary image content."""
     return Image(data=ONE_PIXEL_PNG, format="png")

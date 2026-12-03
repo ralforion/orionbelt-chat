@@ -24,7 +24,14 @@ Two result shapes are recognised, whichever server sends them:
 - rows as objects: ``{"columns": ["region"], "data": [{"region": "EU"}]}``
   (OrionBelt Analytics ``execute_sql_query``)
 - rows as arrays: ``{"columns": [{"name": "region", "type": "string"}],
-  "rows": [["EU"]]}`` (OrionBelt Semantic Layer ``execute_query``)
+  "rows": [["EU"]]}`` (OrionBelt Semantic Layer ``execute_query``, and
+  OrionBelt Ontology Builder ``sparql_query``, whose cells may be RDF
+  literals: ``{"value": "Person", "lang": "en"}`` or ``{"value": "2024-05-01",
+  "datatype": "http://www.w3.org/2001/XMLSchema#date"}``)
+
+A view draws its result with one of Perspective's plugins, or as a graph of
+links between things (``Graph``, drawn by vis-network): a SPARQL CONSTRUCT's
+triples, or any two columns that name related things.
 """
 
 import json
@@ -63,6 +70,13 @@ SAVE_VIEW_ACTION = "save_dashboard_view"
 #: The ``@perspective-dev/*`` release the element loads. The plugin names,
 #: aggregates and filter operators below were checked against this engine.
 PERSPECTIVE_VERSION = "5.10.0"
+#: The ``vis-network`` release that draws ``Graph`` views, from the same CDN.
+VIS_NETWORK_VERSION = "10.1.5"
+#: The view that draws a result as a network of links, not with Perspective.
+GRAPH_PLUGIN = "Graph"
+#: A SPARQL CONSTRUCT or DESCRIBE result's columns, as a Graph draws them:
+#: source, target, link label.
+TRIPLE_COLUMNS = ("subject", "object", "predicate")
 
 #: Rows kept per result. Every kept row goes to the browser with the
 #: dashboard, and stays in the session's memory until evicted.
@@ -117,6 +131,7 @@ Plugin = Literal[
     "Sunburst",
     "OHLC",
     "Candlestick",
+    "Graph",
 ]
 
 Aggregate = Literal[
@@ -182,6 +197,37 @@ _DATETIME = re.compile(
     r"\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?", re.IGNORECASE
 )
 
+_XSD = "http://www.w3.org/2001/XMLSchema#"
+#: XSD datatypes of numbers. A SPARQL result sends most numbers as JSON
+#: numbers, and as a literal only those a JSON number would change, such as a
+#: decimal to 28 places.
+_XSD_NUMBERS = frozenset(
+    _XSD + name
+    for name in (
+        "decimal",
+        "integer",
+        "int",
+        "long",
+        "short",
+        "byte",
+        "nonNegativeInteger",
+        "positiveInteger",
+        "nonPositiveInteger",
+        "negativeInteger",
+        "unsignedLong",
+        "unsignedInt",
+        "unsignedShort",
+        "unsignedByte",
+        "double",
+        "float",
+    )
+)
+_XSD_TEMPORAL: dict[str, ColumnType] = {
+    _XSD + "date": "date",
+    _XSD + "dateTime": "datetime",
+    _XSD + "dateTimeStamp": "datetime",
+}
+
 
 # ── Tables out of tool results ─────────────────────────────────────────────
 
@@ -237,9 +283,10 @@ def read_table(value: Any) -> Table | None:
 
     schema: dict[str, ColumnType] = {}
     for name in names:
-        kind = _column_type(columns[name], declared.get(name))
+        cells, implied = _literal_column(columns[name])
+        kind = _column_type(cells, declared.get(name) or implied)
         schema[name] = kind
-        columns[name] = [_coerce(cell, kind) for cell in columns[name]]
+        columns[name] = [_coerce(cell, kind) for cell in cells]
     return Table(schema, columns, len(kept), truncated=len(rows) > len(kept))
 
 
@@ -267,6 +314,55 @@ def _column_names(columns: Any) -> tuple[list[str], dict[str, str]]:
         logger.info("Result not kept for dashboards: a column name repeats")
         return [], {}
     return names, declared
+
+
+def _rdf_literal(cell: Any) -> tuple[str, str] | None:
+    """An RDF literal cell of a SPARQL result as (text, datatype); None for any other cell.
+
+    ``{"value", "lang"}`` is a language-tagged string, its datatype "";
+    ``{"value", "datatype"}`` any other literal JSON has no type for.
+    """
+    if not isinstance(cell, dict) or not isinstance(cell.get("value"), str):
+        return None
+    tag = set(cell) - {"value"}
+    if tag == {"lang"} and isinstance(cell["lang"], str):
+        return cell["value"], ""
+    if tag == {"datatype"} and isinstance(cell["datatype"], str):
+        return cell["value"], cell["datatype"]
+    return None
+
+
+def _literal_column(cells: list[Any]) -> tuple[list[Any], str | None]:
+    """A column with its RDF literals as their text, and the type their datatypes give it.
+
+    The text alone, as SPARQL's CSV results have it: a language tag is not
+    part of what a chart groups by. The type is the one every literal's
+    datatype names, when the column's other cells fit it too (JSON numbers
+    beside numeric literals); None leaves it to the cells, as for any column.
+    """
+    plain: list[Any] = []
+    kinds: set[str | None] = set()
+    others: list[Any] = []
+    for cell in cells:
+        literal = _rdf_literal(cell)
+        if literal is None:
+            plain.append(cell)
+            if cell is not None:
+                others.append(cell)
+            continue
+        text, datatype = literal
+        plain.append(text)
+        if datatype in _XSD_NUMBERS and _number(text) is not None:
+            kinds.add("decimal")
+        else:
+            kinds.add(_XSD_TEMPORAL.get(datatype))
+    if len(kinds) != 1:
+        return plain, None
+    kind = kinds.pop()
+    if kind == "decimal":
+        numbers = all(isinstance(c, (int, float)) and not isinstance(c, bool) for c in others)
+        return plain, kind if numbers else None
+    return plain, kind if kind and not others else None
 
 
 def _column_type(cells: list[Any], declared: str | None) -> ColumnType:
@@ -350,6 +446,8 @@ def _coerce(cell: Any, kind: ColumnType) -> Any:
         return cell if isinstance(cell, str) else None
     if isinstance(cell, str):
         return cell
+    if isinstance(cell, bool):
+        return "true" if cell else "false"
     if isinstance(cell, (dict, list)):
         return json.dumps(cell, default=str)
     return str(cell)
@@ -569,7 +667,7 @@ class ViewSort(BaseModel):
 
 
 class DashboardView(BaseModel):
-    """One Perspective viewer over one kept query result."""
+    """One view of one kept query result: a Perspective viewer, or a graph."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -584,7 +682,11 @@ class DashboardView(BaseModel):
             "columns the measures, split_by one series per value. X/Y Line, X/Y Scatter: "
             "columns are positional [x, y, color, size]. Heatmap: group_by along the x axis, "
             "split_by along the y axis, columns [value]. Treemap, Sunburst: group_by is the hierarchy, "
-            "columns [size, color]; give the measure twice to shade by it too."
+            "columns [size, color]; give the measure twice to shade by it too. "
+            "Graph: links between things, as a network; columns are [source, target] or "
+            "[source, target, link label], by default [subject, object, predicate], as a "
+            "SPARQL CONSTRUCT or DESCRIBE returns them; filter and sort apply, group_by, "
+            "split_by and aggregates do not."
         ),
     )
     title: str | None = Field(default=None, description="Title shown above the view.")
@@ -594,7 +696,9 @@ class DashboardView(BaseModel):
     )
     columns: list[str | None] = Field(
         default_factory=list,
-        description="Columns to show, in order; positional for X/Y plugins. Empty shows all.",
+        description=(
+            "Columns to show, in order; positional for X/Y plugins and Graph. Empty shows all."
+        ),
     )
     aggregates: dict[str, Aggregate | WeightedAggregate] = Field(
         default_factory=dict,
@@ -634,8 +738,8 @@ class DashboardView(BaseModel):
         return config
 
 
-def _check_view(view: DashboardView, store: ResultStore) -> Table:
-    """The table *view* shows; ModelRetry naming what is wrong with it otherwise."""
+def _check_view(view: DashboardView, store: ResultStore) -> DashboardView:
+    """*view* as it is drawn; ModelRetry naming what is wrong with it otherwise."""
     table = store.get(view.result_id)
     if table is None:
         kept = ", ".join(store.ids()) or "none"
@@ -643,13 +747,34 @@ def _check_view(view: DashboardView, store: ResultStore) -> Table:
             f"There is no kept query result {view.result_id!r} (kept: {kept}). Use the "
             f"{RESULT_ID_KEY} of a query result in this chat, or run the query again."
         )
+    if view.plugin == GRAPH_PLUGIN:
+        view = _graph_view(view, table)
     unknown = sorted({c for c in view.referenced_columns() if c not in table.schema})
     if unknown:
         raise ModelRetry(
             f"Result {view.result_id} has no column {', '.join(map(repr, unknown))}. "
             f"Its columns: {', '.join(f'{n} ({t})' for n, t in table.schema.items())}."
         )
-    return table
+    return view
+
+
+def _graph_view(view: DashboardView, table: Table) -> DashboardView:
+    """A Graph view with its columns: the model's, or a CONSTRUCT result's triples."""
+    if view.group_by or view.split_by or view.aggregates:
+        raise ModelRetry(
+            "A Graph view draws each row as one link, so it takes no group_by, split_by "
+            "or aggregates. Leave them out, or use another plugin."
+        )
+    columns = list(view.columns)
+    if not columns and set(TRIPLE_COLUMNS) <= set(table.schema):
+        columns = list(TRIPLE_COLUMNS)
+    if len(columns) not in (2, 3) or None in columns or len(set(columns)) != len(columns):
+        raise ModelRetry(
+            "A Graph view needs columns [source, target] or [source, target, link label]: "
+            f"two or three different columns of result {view.result_id}, whose columns are "
+            f"{', '.join(map(repr, table.schema))}."
+        )
+    return view.model_copy(update={"columns": columns})
 
 
 INSTRUCTIONS = f"""\
@@ -662,7 +787,10 @@ result by that id. The chat draws the views from the rows it kept, so never copy
 rows into tool arguments. Use it instead of `generate_chart`, also when a tool
 names `generate_chart` as the next step. The user can re-pivot, filter and
 change each view afterwards, so pick a clear starting point rather than every
-angle at once.
+angle at once. To show how things are linked, such as the triples a SPARQL
+CONSTRUCT or DESCRIBE returns, or a SELECT of subclass and superclass, use the
+`Graph` plugin. In a graph the user can zoom, move nodes and see a node's links,
+not filter it or colour it by category: what it shows changes only through you.
 
 Each dashboard has an id (such as "d1"), named in the tool's result. To change
 a dashboard, pass its id as `dashboard_id` with the complete new layout: it is
@@ -702,8 +830,7 @@ def dashboard_toolset(
                 f"There is no dashboard {dashboard_id!r} in this chat (kept: {kept}). "
                 "Leave dashboard_id out to make a new one."
             )
-        for view in views:
-            _check_view(view, store)
+        views = [_check_view(view, store) for view in views]
         redrawn = dashboard_id is not None
         dashboard_id = dashboard_id.strip() if dashboard_id else store.new_dashboard_id()
         spec = {
@@ -757,6 +884,7 @@ def dashboard_props(
         "tables": tables,
         "views": views,
         "perspective": {"cdn": cdn_url.rstrip("/"), "version": PERSPECTIVE_VERSION},
+        "network": {"cdn": cdn_url.rstrip("/"), "version": VIS_NETWORK_VERSION},
         # AI Act Art. 50(2): the layout is the model's; the rows are the query's.
         "provenance": record,
         "caption": f"{NOTICE} · {record['producer']}",

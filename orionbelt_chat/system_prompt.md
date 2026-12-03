@@ -99,8 +99,10 @@ The user can drop a file into the chat — typically an OBSL/OBML semantic model
   beside the conversation. Never copy rows into tool arguments
 - Use OrionBelt Analytics' `generate_chart` only when the user asks for it, or
   for a static image: it needs the rows passed through you again
+- Draw how things link, such as the triples a SPARQL CONSTRUCT returns, or a
+  SELECT of each class and its superclass, as a `Graph` view
 - Mention that the user can re-pivot, filter or change the chart type in the
-  dashboard itself
+  dashboard itself; a graph they can zoom and rearrange, not filter or recolour
 
 ## Guidelines
 
