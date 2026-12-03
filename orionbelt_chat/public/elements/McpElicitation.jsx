@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: RALFORION d.o.o.
+//
+// SPDX-License-Identifier: BUSL-1.1
+
 // MCP elicitation prompt: an MCP server asking the user for input.
 //
 // Rendered by `ask_user` in orionbelt_chat/app.py through AskElementMessage.

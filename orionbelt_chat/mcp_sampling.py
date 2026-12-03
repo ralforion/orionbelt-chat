@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: RALFORION d.o.o.
+#
+# SPDX-License-Identifier: BUSL-1.1
+
 """MCP sampling plumbing for pydantic-ai's `MCPToolset`.
 
 Everything here reaches into the FastMCP client's private `_session_kwargs`.

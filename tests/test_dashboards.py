@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: RALFORION d.o.o.
+#
+# SPDX-License-Identifier: BUSL-1.1
+
 """Dashboards: query results kept by the chat, laid out by the model, drawn by Perspective.
 
 The end-to-end path — a real MCP server's result kept by the real hook, the

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: RALFORION d.o.o.
+#
+# SPDX-License-Identifier: BUSL-1.1
+
 """Tests for Agent Skills: discovery, the catalog, the two tools, and the app glue.
 
 Every test runs in a scratch working directory with a scratch app root, so a

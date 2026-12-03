@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: RALFORION d.o.o.
+#
+# SPDX-License-Identifier: BUSL-1.1
+
 """A fake OpenID Connect provider, served through `httpx.MockTransport`.
 
 Shaped like Keycloak: realm roles in the access token's `realm_access.roles`,

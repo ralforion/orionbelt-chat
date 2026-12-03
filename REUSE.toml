@@ -1,0 +1,53 @@
+version = 1
+
+# Files that cannot or must not carry a header. Code files (.py, .sh, .jsx,
+# .js, .css, Dockerfile) are left out on purpose, so a new one without a
+# header fails `reuse lint`.
+[[annotations]]
+path = [
+  "**/*.md", "**/*.toml", "**/*.yml", "**/*.yaml", "**/*.png", "**/*.jpg",
+  ".gitignore", ".dockerignore", ".env.example", "uv.lock", "PKG-INFO",
+]
+precedence = "closest"
+SPDX-FileCopyrightText = "RALFORION d.o.o."
+SPDX-License-Identifier = "BUSL-1.1"
+
+# Generated from uv.lock and the dependencies' own license files; the
+# third-party texts inside it are reproduced, not ours.
+[[annotations]]
+path = "THIRD_PARTY_NOTICES.md"
+precedence = "override"
+SPDX-FileCopyrightText = "RALFORION d.o.o."
+SPDX-License-Identifier = "BUSL-1.1"
+
+[[annotations]]
+path = "scripts/license-overrides/dnspython.txt"
+precedence = "override"
+SPDX-FileCopyrightText = ["Dnspython Contributors", "2001-2017 Nominum, Inc.", "Google Inc."]
+SPDX-License-Identifier = "ISC"
+
+[[annotations]]
+path = "scripts/license-overrides/lazify.txt"
+precedence = "override"
+SPDX-FileCopyrightText = ["2013-2017 Babel Team", "2017-2018 Numberly"]
+SPDX-License-Identifier = "BSD-3-Clause"
+
+[[annotations]]
+path = "scripts/license-overrides/logfire-api.txt"
+precedence = "override"
+SPDX-FileCopyrightText = "2023 Pydantic Services Inc."
+SPDX-License-Identifier = "MIT"
+
+# Logos are not licensed at all: without this table the `**/*.png` rule above
+# would put them under BUSL-1.1, and so under Apache-2.0 after the Change Date.
+[[annotations]]
+path = [
+  "assets/ORIONBELT_Logo.png", "assets/RALFORION_doo_Logo.png",
+  "assets/logo.png", "assets/logo_w.png",
+  "orionbelt_chat/public/favicon.png", "orionbelt_chat/public/logo.png",
+  "orionbelt_chat/public/logo_dark.png", "orionbelt_chat/public/logo_light.png",
+  "orionbelt_chat/public/logo_w.png",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "RALFORION d.o.o."
+SPDX-License-Identifier = "LicenseRef-RALFORION-Logo"

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: RALFORION d.o.o.
+#
+# SPDX-License-Identifier: BUSL-1.1
+
 """OpenID Connect sign-in: configuration, token checks and renewal, against a fake IdP."""
 
 import asyncio

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: RALFORION d.o.o.
+#
+# SPDX-License-Identifier: BUSL-1.1
+
 """Session-scoped registry for user-uploaded files, with MCP argument injection.
 
 Users drop an OBSL/OBML semantic model (YAML/JSON) or an RDF ontology (Turtle)

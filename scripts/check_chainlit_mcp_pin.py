@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: RALFORION d.o.o.
+#
+# SPDX-License-Identifier: BUSL-1.1
+
 """Report whether the latest Chainlit release on PyPI allows mcp 2.x.
 
 MCP protocol 2026-07-28 needs the mcp 2.x SDK (with fastmcp 4), but Chainlit

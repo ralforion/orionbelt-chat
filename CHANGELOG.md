@@ -9,6 +9,20 @@ Releases before 1.7.0 are described on the
 
 ## [Unreleased]
 
+### Added
+- **REUSE compliance.** Every source file states its copyright and license in
+  an SPDX header, and `REUSE.toml` covers the files that cannot carry one:
+  docs, data, images, and the three upstream license texts in
+  `scripts/license-overrides/`, which keep their own licenses. `LICENSES/`
+  holds the license texts, `LICENSES/BUSL-1.1.txt` being a copy of the
+  filled-in `LICENSE`. The RALFORION and OrionBelt logos are not under
+  BUSL-1.1, and so do not convert to Apache-2.0: they are all rights
+  reserved (`LicenseRef-RALFORION-Logo`), and the wheel carries that text
+  beside `LICENSE`. A `reuse` CI check keeps it all that way, and the sdist
+  carries `REUSE.toml` and `LICENSES/` as well. The Dockerfile now declares
+  `org.opencontainers.image.licenses=BUSL-1.1` for local and Compose builds;
+  the published images already did. (#125)
+
 ## [1.10.0] - 2026-12-03
 
 ### Added

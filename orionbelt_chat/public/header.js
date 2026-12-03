@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: RALFORION d.o.o.
+//
+// SPDX-License-Identifier: BUSL-1.1
+
 // Replace Chainlit's default favicon with the OrionBelt mark
 (function setFavicon() {
   var HREF = "/public/favicon.png";
@@ -110,6 +114,7 @@
     var footer = document.createElement("footer");
     footer.className = "orionbelt-footer";
 
+    // REUSE-IgnoreStart: the footer text, not this file's copyright
     var copyright = document.createElement("span");
     copyright.className = "orionbelt-footer-line";
     copyright.textContent = "Copyright © 2026 RALFORION d.o.o.";
@@ -117,6 +122,8 @@
     var trademark = document.createElement("span");
     trademark.className = "orionbelt-footer-line";
     trademark.textContent = "OrionBelt® is a registered trademark of RALFORION d.o.o.";
+
+    // REUSE-IgnoreEnd
 
     footer.appendChild(copyright);
     footer.appendChild(trademark);

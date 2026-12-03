@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: RALFORION d.o.o.
+#
+# SPDX-License-Identifier: BUSL-1.1
+
 """Declarative MCP server configuration.
 
 The app shipped with exactly two servers welded into the source, so pointing it

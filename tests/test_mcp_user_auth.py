@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: RALFORION d.o.o.
+#
+# SPDX-License-Identifier: BUSL-1.1
+
 """An `auth: user` MCP server over real HTTP, reached with the signed-in user's token.
 
 The server is `fake_mcp_http_server.py` in a subprocess. It requires a bearer

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: RALFORION d.o.o.
+#
+# SPDX-License-Identifier: BUSL-1.1
+
 """Detect downloadable content in responses and tool results.
 
 Scans LLM response code blocks and MCP tool results for content that

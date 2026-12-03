@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: RALFORION d.o.o.
+#
+# SPDX-License-Identifier: BUSL-1.1
+
 """Tests for the MCP tool inventory shown at the start of a chat.
 
 The config format takes arbitrary third-party servers, so a session can open
