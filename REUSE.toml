@@ -29,7 +29,7 @@ SPDX-License-Identifier = "ISC"
 [[annotations]]
 path = "scripts/license-overrides/lazify.txt"
 precedence = "override"
-SPDX-FileCopyrightText = ["2013-2017 Babel Team", "2017-2018 Numberly"]
+SPDX-FileCopyrightText = ["2013-2017 Babel Team", "2017-2018 Numberly", "2022 Refty"]
 SPDX-License-Identifier = "BSD-3-Clause"
 
 [[annotations]]

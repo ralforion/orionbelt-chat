@@ -83,9 +83,74 @@ LICENSE_DISPLAY_NAMES = {
     "MPL-2.0": "Mozilla Public License 2.0",
 }
 
+# Licences that cover only some of a project's own files, ANDed onto its main
+# licence in pyproject (`BUSL-1.1 AND LicenseRef-RALFORION-Logo`), because the
+# packaging metadata's License-Expression describes everything the wheel ships.
+# SPDX id -> the files it covers, as the notice's first sentence names them. The
+# text itself is LICENSES/<id>.txt, where REUSE keeps it.
+PARTIAL_LICENSES = {
+    "LicenseRef-RALFORION-Logo": "its logo files, which are all rights reserved",
+}
 
-def project_license() -> tuple[str, str]:
-    """This project's own licence, as (SPDX id, display name).
+_SPDX_ID = re.compile(r"[A-Za-z0-9.+-]+")
+
+
+@dataclass(frozen=True)
+class ProjectLicense:
+    """This project's own licence: the main one, and those covering only some files."""
+
+    identifier: str
+    name: str
+    partial: tuple[str, ...] = ()
+
+
+def parse_project_license(declared: object) -> ProjectLicense:
+    """Read pyproject's `license` value: a main licence, then any partial ones.
+
+    Only `<main> AND <partial> AND ...` is accepted. OR, WITH and parentheses
+    would each need the notice to say something this script cannot phrase, so
+    they are refused rather than flattened into a wrong sentence.
+    """
+    # PEP 639 replaced the {text = "..."} table with a bare SPDX string; both are
+    # still in the wild across these repositories.
+    expression = declared.get("text", "") if isinstance(declared, dict) else str(declared or "")
+    expression = expression.strip()
+    if not expression:
+        raise SystemExit(
+            "error: pyproject declares no [project] license, so this notice cannot "
+            "state what the project itself is under. Add one as an SPDX identifier."
+        )
+    terms = [term.strip() for term in expression.split(" AND ")]
+    if not all(_SPDX_ID.fullmatch(term) for term in terms):
+        raise SystemExit(
+            f"error: pyproject declares license {expression!r}. This script reads only a "
+            f"main licence, optionally followed by AND and licences from PARTIAL_LICENSES."
+        )
+    identifier, *partial = terms
+    if identifier not in LICENSE_DISPLAY_NAMES:
+        raise SystemExit(
+            f"error: pyproject declares license {identifier!r}, which this script has "
+            f"no display name for. Add it to LICENSE_DISPLAY_NAMES rather than letting "
+            f"the notice name a licence nobody chose — and check it is a real SPDX "
+            f"identifier first: BUSL-1.1 is the Business Source License, while BSL-1.0 "
+            f"is Boost and BSL-1.1 is not an SPDX identifier at all."
+        )
+    for ref in partial:
+        if ref not in PARTIAL_LICENSES:
+            raise SystemExit(
+                f"error: pyproject declares license {ref!r} beside {identifier!r}, and "
+                f"PARTIAL_LICENSES does not say which files it covers. Add it there."
+            )
+        if not (ROOT / "LICENSES" / f"{ref}.txt").is_file():
+            raise SystemExit(
+                f"error: pyproject declares license {ref!r}, but LICENSES/{ref}.txt, "
+                f"which the notice links to, does not exist."
+            )
+    return ProjectLicense(identifier, LICENSE_DISPLAY_NAMES[identifier], tuple(partial))
+
+
+def project_license() -> ProjectLicense:
+    """This project's own licence, from pyproject.
 
     Read from pyproject rather than written down here, and this is not
     fastidiousness: hardcoding it put "licensed under the Business Source
@@ -95,25 +160,20 @@ def project_license() -> tuple[str, str]:
     the same field that governs packaging.
     """
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
-    declared = project.get("license")
-    # PEP 639 replaced the {text = "..."} table with a bare SPDX string; both are
-    # still in the wild across these repositories.
-    identifier = declared.get("text", "") if isinstance(declared, dict) else str(declared or "")
-    identifier = identifier.strip()
-    if not identifier:
-        raise SystemExit(
-            "error: pyproject declares no [project] license, so this notice cannot "
-            "state what the project itself is under. Add one as an SPDX identifier."
-        )
-    if identifier not in LICENSE_DISPLAY_NAMES:
-        raise SystemExit(
-            f"error: pyproject declares license {identifier!r}, which this script has "
-            f"no display name for. Add it to LICENSE_DISPLAY_NAMES rather than letting "
-            f"the notice name a licence nobody chose — and check it is a real SPDX "
-            f"identifier first: BUSL-1.1 is the Business Source License, while BSL-1.0 "
-            f"is Boost and BSL-1.1 is not an SPDX identifier at all."
-        )
-    return identifier, LICENSE_DISPLAY_NAMES[identifier]
+    return parse_project_license(project.get("license"))
+
+
+def own_license_sentence(project_name: str, licence: ProjectLicense) -> str:
+    """The notice's opening: what the project itself is under, exceptions included."""
+    exceptions = " and ".join(
+        f"{PARTIAL_LICENSES[ref]} ([{ref}](LICENSES/{ref}.txt))" for ref in licence.partial
+    )
+    return (
+        f"{project_name} itself is licensed under the [{licence.name}](LICENSE)"
+        + (f", except {exceptions}" if exceptions else "")
+        + ". This file covers the third-party packages it depends on and reproduces "
+        "the attribution each one requires."
+    )
 
 
 def supported_pythons() -> list[str]:
@@ -941,11 +1001,7 @@ def render(packages: list[Package], image_extras: frozenset[str], lock: dict[str
         "",
         f"<!-- Generated by scripts/{Path(__file__).name} — do not edit by hand. -->",
         "",
-        *paragraph(
-            f"{PROJECT_NAME} itself is licensed under the "
-            f"[{project_license()[1]}](LICENSE). This file covers the third-party "
-            f"packages it depends on and reproduces the attribution each one requires."
-        ),
+        *paragraph(own_license_sentence(PROJECT_NAME, project_license())),
         "",
         "## Scope",
         "",
