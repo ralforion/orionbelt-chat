@@ -275,7 +275,7 @@ async def on_start():
     if init_success:
         status_msg = cl.Message(
             content=(
-                f"**OrionBelt® Analytics Assistant** ready.\n\n"
+                f"**OrionBelt Analytics Assistant** ready.\n\n"
                 f"Provider: `{provider}` | Model: `{model}`\n\n"
                 f"{_status_info()}\n\n"
                 f"Ask me anything about your data, or use **Upload** next to the message "
@@ -658,7 +658,7 @@ async def _refresh_status_message() -> None:
     model = cl.user_session.get("model")
     status_msg.elements = _status_elements()
     status_msg.content = (
-        f"**OrionBelt® Analytics Assistant** ready.\n\n"
+        f"**OrionBelt Analytics Assistant** ready.\n\n"
         f"Provider: `{provider}` | Model: `{model}`\n\n"
         f"{_status_info()}\n\n"
         f"Ask me anything about your data."

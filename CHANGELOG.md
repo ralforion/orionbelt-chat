@@ -25,6 +25,17 @@ Releases before 1.7.0 are described on the
   `org.opencontainers.image.licenses=BUSL-1.1` for local and Compose builds;
   the published images already did. (#125)
 
+### Fixed
+- **The trademark notice says where OrionBelt is registered and who owns
+  it.** The README, the Readme panel and the page footer called OrionBelt "a
+  registered trademark of RALFORION d.o.o.", but the mark is registered in the
+  European Union only (EUTM 019338987), and the register lists two owners.
+  The notice now says both, and it is the only place the registration sign
+  appears: the README's title, the Readme panel's heading and the welcome
+  message name OrionBelt without it. An install that already has a
+  `chainlit.md` in its app root keeps that copy, as it keeps local edits;
+  delete it to get the new one. (#127)
+
 ## [1.10.0] - 2026-12-03
 
 ### Added

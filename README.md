@@ -3,7 +3,7 @@
   <img src="https://raw.githubusercontent.com/ralforion/orionbelt-chat/main/assets/ORIONBELT_Logo.png" alt="OrionBelt Logo" width="400">
 </p>
 
-<h1 align="center">OrionBelt® Chat</h1>
+<h1 align="center">OrionBelt Chat</h1>
 
 <p align="center"><strong>AI-powered chat interface for OrionBelt Analytics, Semantic Layer & Ontology Builder</strong></p>
 
@@ -1117,5 +1117,5 @@ uv sync --frozen --no-dev
 
 <p align="center">
   Copyright © 2026 RALFORION d.o.o.<br>
-  OrionBelt® is a registered trademark of RALFORION d.o.o.
+  OrionBelt® is a trademark registered in the European Union (EUTM 019338987), owned by Ralf Becher and RALFORION d.o.o.
 </p>
