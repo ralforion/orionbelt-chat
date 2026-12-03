@@ -63,6 +63,45 @@ OBSL_RESULT = json.dumps(
 )
 
 
+XSD = "http://www.w3.org/2001/XMLSchema#"
+RDFS = "http://www.w3.org/2000/01/rdf-schema#"
+EX = "http://example.org/onto#"
+
+# OrionBelt Ontology Builder's sparql_query, from 1.34: typed cells, IRIs in
+# full, and literals JSON has no type for as {value, lang} or {value, datatype}.
+SPARQL_SELECT = {
+    "form": "SELECT",
+    "columns": ["class", "label", "members", "share", "since", "updated", "abstract"],
+    "rows": [
+        [
+            EX + "Person",
+            {"value": "Person", "lang": "en"},
+            42,
+            {"value": "0.1234567890123456789012345678", "datatype": XSD + "decimal"},
+            {"value": "2024-05-01", "datatype": XSD + "date"},
+            {"value": "2024-05-01T10:00:00Z", "datatype": XSD + "dateTime"},
+            False,
+        ],
+        [EX + "Org", {"value": "Organisation", "lang": "en"}, 7, 0.5, None, None, True],
+    ],
+    "row_count": 2,
+    "truncated": False,
+}
+
+SPARQL_CONSTRUCT = {
+    "form": "CONSTRUCT",
+    "columns": ["subject", "predicate", "object"],
+    "rows": [
+        [EX + "Employee", RDFS + "subClassOf", EX + "Person"],
+        [EX + "Person", RDFS + "label", {"value": "Person", "lang": "en"}],
+        [EX + "Person", EX + "headcount", 3],
+        [EX + "Person", EX + "abstract", True],
+    ],
+    "row_count": 4,
+    "truncated": False,
+}
+
+
 def show_dashboard(store: ResultStore, **kwargs):
     tool = dashboard_toolset(lambda: store).tools["show_dashboard"].function
     views = [DashboardView.model_validate(v) for v in kwargs.pop("views")]
@@ -136,6 +175,51 @@ class TestReadTable:
         table = read_table(OBA_RESULT)
         assert (table.row_count, table.truncated) == (1, True)
         assert table.data["region"] == ["EU"]
+
+    def test_sparql_literals_are_read_as_their_values(self):
+        table = read_table(SPARQL_SELECT)
+        assert table.schema == {
+            "class": "string",
+            "label": "string",
+            "members": "integer",
+            "share": "float",
+            "since": "date",
+            "updated": "datetime",
+            "abstract": "boolean",
+        }
+        # The text alone, as SPARQL's CSV results have it.
+        assert table.data["label"] == ["Person", "Organisation"]
+        assert table.data["share"] == [0.1234567890123456789012345678, 0.5]
+        assert table.data["since"] == ["2024-05-01", None]
+        assert table.data["class"] == [EX + "Person", EX + "Org"]
+
+    @pytest.mark.parametrize(
+        "cells, data",
+        [
+            # A datatype Perspective has no type for.
+            ([{"value": "2024", "datatype": XSD + "gYear"}], ["2024"]),
+            # Not valid for its datatype, beside a number.
+            ([{"value": "many", "datatype": XSD + "integer"}, 5], ["many", "5"]),
+            # A number beside text.
+            ([{"value": "1.5", "datatype": XSD + "decimal"}, "a"], ["1.5", "a"]),
+            # A date beside text.
+            ([{"value": "2024-05-01", "datatype": XSD + "date"}, "soon"], ["2024-05-01", "soon"]),
+        ],
+    )
+    def test_literals_their_column_does_not_fit_are_text(self, cells, data):
+        table = read_table({"columns": ["x"], "rows": [[cell] for cell in cells]})
+        assert (table.schema["x"], table.data["x"]) == ("string", data)
+
+    def test_other_objects_are_not_literals(self):
+        cell = {"value": "x", "lang": "en", "note": 1}
+        table = read_table({"columns": ["x"], "rows": [[cell]]})
+        assert table.data["x"] == [json.dumps(cell)]
+
+    def test_triples_mix_things_and_literals_as_text(self):
+        table = read_table(SPARQL_CONSTRUCT)
+        assert table.schema == {"subject": "string", "predicate": "string", "object": "string"}
+        # A boolean as SPARQL writes it, not as Python does.
+        assert table.data["object"] == [EX + "Person", "Person", "3", "true"]
 
 
 class TestStore:
@@ -286,6 +370,84 @@ class TestShowDashboard:
         assert "prefixItems" not in schema
 
 
+class TestGraph:
+    @pytest.fixture
+    def store(self):
+        store = ResultStore()
+        keep_table("sparql_query", SPARQL_CONSTRUCT, store)  # r1
+        keep_table("sparql_query", SPARQL_SELECT, store)  # r2
+        return store
+
+    @staticmethod
+    def config(result):
+        return result.metadata[DASHBOARD_SPEC]["views"][0]["config"]
+
+    def test_a_construct_result_draws_its_triples_by_default(self, store):
+        result = show_dashboard(store, title="T", views=[{"result_id": "r1", "plugin": "Graph"}])
+        assert self.config(result) == {
+            "plugin": "Graph",
+            "columns": ["subject", "object", "predicate"],
+        }
+        assert "r1 as Graph" in result.return_value
+
+    def test_any_two_columns_draw_links_filtered_and_sorted(self, store):
+        view = {
+            "result_id": "r2",
+            "plugin": "Graph",
+            "columns": ["class", "label"],
+            "filter": [{"column": "members", "op": ">", "value": 10}],
+            "sort": [{"column": "class"}],
+        }
+        assert self.config(show_dashboard(store, title="T", views=[view])) == {
+            "plugin": "Graph",
+            "columns": ["class", "label"],
+            "filter": [["members", ">", 10]],
+            "sort": [["class", "asc"]],
+        }
+
+    @pytest.mark.parametrize(
+        "change",
+        [
+            {"result_id": "r2"},  # no columns, and no triples to fall back on
+            {"columns": ["subject"]},
+            {"result_id": "r2", "columns": ["class", "label", "members", "share"]},
+            {"columns": ["subject", "subject"]},
+            {"columns": ["subject", None]},
+        ],
+    )
+    def test_it_needs_two_or_three_different_columns(self, store, change):
+        view = {"result_id": "r1", "plugin": "Graph", **change}
+        with pytest.raises(ModelRetry, match=r"needs columns \[source, target\]"):
+            show_dashboard(store, title="T", views=[view])
+
+    @pytest.mark.parametrize(
+        "change",
+        [
+            {"group_by": ["subject"]},
+            {"split_by": ["predicate"]},
+            {"aggregates": {"object": "count"}},
+        ],
+    )
+    def test_it_takes_no_pivots(self, store, change):
+        view = {"result_id": "r1", "plugin": "Graph", **change}
+        with pytest.raises(ModelRetry, match="no group_by, split_by or aggregates"):
+            show_dashboard(store, title="T", views=[view])
+
+    def test_an_unknown_column_names_the_real_ones(self, store):
+        view = {"result_id": "r1", "plugin": "Graph", "columns": ["subject", "parent"]}
+        with pytest.raises(ModelRetry, match=r"no column 'parent'.*subject \(string\)"):
+            show_dashboard(store, title="T", views=[view])
+
+    def test_the_element_learns_where_vis_network_loads_from(self, store):
+        result = show_dashboard(store, title="T", views=[{"result_id": "r1", "plugin": "Graph"}])
+        spec = result.metadata[DASHBOARD_SPEC]
+        props = dashboard_props(spec, store, provenance_record(), "https://cdn.example/npm/")
+        assert props["network"] == {
+            "cdn": "https://cdn.example/npm",
+            "version": dashboards.VIS_NETWORK_VERSION,
+        }
+
+
 class TestRedrawInPlace:
     @pytest.fixture
     def store(self):
@@ -434,6 +596,11 @@ class TestElementProps:
         element = (PACKAGE / "public" / "elements" / f"{DASHBOARD_ELEMENT}.jsx").read_text()
         own_package = {"Datagrid": "viewer-datagrid", "Summary": "viewer-summary"}
         for plugin in get_args(dashboards.Plugin):
+            if plugin == dashboards.GRAPH_PLUGIN:
+                # Drawn by vis-network instead.
+                assert f'const GRAPH = "{plugin}";' in element
+                assert "/vis-network@${version}/" in element
+                continue
             package = own_package.get(plugin, "viewer-charts")
             assert f'pkg("{package}",' in element, f"{plugin} needs {package}"
 

@@ -95,7 +95,8 @@ class Settings(BaseSettings):
 
     # ── Dashboards ──────────────────────────────────────────
     # Where the browser loads Perspective from, for dashboards of query
-    # results: a base holding the npm layout, `@perspective-dev/<pkg>@<ver>/`.
+    # results, and vis-network, for graphs in them: a base holding the npm
+    # layout, `@perspective-dev/<pkg>@<ver>/` and `vis-network@<ver>/`.
     # Point it at a mirror for deployments that cannot reach the public CDN.
     perspective_cdn_url: str = "https://cdn.jsdelivr.net/npm"
 

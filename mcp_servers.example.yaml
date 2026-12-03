@@ -103,6 +103,19 @@ servers:
   #   env:
   #     LOG_LEVEL: info
 
+  # ══ OrionBelt Ontology Builder (local, the app must be running) ══
+
+  # Ask the ontology open in the Builder, query it with SPARQL, and grow it.
+  # Needs 1.34 or later, started with its API and opened in the browser once:
+  #   pip install "orionbelt-ontology-builder[api]>=1.34"
+  #   orionbelt-ontology-builder --api
+  # The server finds the running app by itself. SPARQL results go into
+  # dashboards like any query's: a CONSTRUCT's triples as a graph, a SELECT
+  # as charts, KPI tiles or a table. Every change the assistant makes is one
+  # step in the app's undo history.
+  # - name: OrionBelt Ontology Builder
+  #   command: orionbelt-ontology-builder-mcp
+
   # ══ Your own servers ════════════════════════════════════════════
 
   # A local Python project, launched the way the OrionBelt servers are:
