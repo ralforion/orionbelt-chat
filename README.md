@@ -5,7 +5,7 @@
 
 <h1 align="center">OrionBelt® Chat</h1>
 
-<p align="center"><strong>AI-powered chat interface for OrionBelt Analytics & Semantic Layer</strong></p>
+<p align="center"><strong>AI-powered chat interface for OrionBelt Analytics, Semantic Layer & Ontology Builder</strong></p>
 
 [![Version](https://img.shields.io/badge/version-1.9.0-brightgreen.svg)](https://github.com/ralforion/orionbelt-chat)
 [![PyPI](https://img.shields.io/pypi/v/orionbelt-chat.svg)](https://pypi.org/project/orionbelt-chat/)
@@ -22,7 +22,7 @@
 [![MLX](https://img.shields.io/badge/MLX-Apple_Silicon-black)](https://github.com/ml-explore/mlx)
 [![Ollama](https://img.shields.io/badge/Ollama-Local_LLMs-green)](https://ollama.com)
 
-A production-ready chat application that connects to OrionBelt Analytics and OrionBelt Semantic Layer MCP servers, providing a conversational interface for database analysis, semantic modeling, and interactive data visualization. Built with Chainlit and Pydantic AI, supporting multiple LLM providers (cloud and local).
+A production-ready chat application that connects to the OrionBelt Analytics, Semantic Layer and Ontology Builder MCP servers, providing a conversational interface for database analysis, semantic modeling, ontology exploration, and interactive data visualization. Built with Chainlit and Pydantic AI, supporting multiple LLM providers (cloud and local).
 
 > **Better Together:** Works seamlessly with [**OrionBelt Analytics**](https://github.com/ralfbecher/orionbelt-analytics) and [**OrionBelt Semantic Layer**](https://github.com/ralfbecher/orionbelt-semantic-layer). Connect to both MCP servers simultaneously for schema-aware ontology generation, semantic modeling, guaranteed-correct SQL compilation, and interactive chart rendering. Add [**OrionBelt Ontology Builder**](https://github.com/ralfbecher/orionbelt-ontology-builder) to ask the ontology open in it, and see its SPARQL results as graphs, charts and tables.
 
@@ -63,7 +63,7 @@ A production-ready chat application that connects to OrionBelt Analytics and Ori
 
 ### MCP Integration
 
-- **Dual MCP server support** - Connect to Analytics and Semantic Layer simultaneously
+- **The OrionBelt servers together** - Analytics and Semantic Layer connect side by side, and the Ontology Builder joins with one `mcp_servers.yaml` entry to answer questions about the ontology open in it
 - **Graceful degradation** - One unreachable server won't block the app; agent starts with available servers
 - **Auto-reconnection** - Detects MCP session loss and reconnects automatically
 - **Tool call resilience** - Retries failed tool calls up to 3 times; preserves conversation context on errors
@@ -157,6 +157,7 @@ Charts an MCP tool draws itself, such as OrionBelt Analytics' `generate_chart`, 
 - **Python 3.11+** (3.13 recommended)
 - **uv** package manager ([install](https://github.com/astral-sh/uv))
 - **OrionBelt Analytics** and **Semantic Layer** repos cloned alongside this one
+- Optional: **OrionBelt Ontology Builder** 1.34 or later, with its `api` extra ([setup](#configuration))
 
 ### Installation
 
@@ -779,6 +780,10 @@ Make the orders chart a bar chart of totals per region, and limit the revenue ch
 **Graph an ontology** (OrionBelt Ontology Builder):
 
 ```
+Using SPARQL on the ontology open in the Ontology Builder, show me which toppings each named pizza has, as a graph linking pizzas to their toppings
+```
+
+```
 Show the subclass hierarchy under PizzaTopping as a graph, next to a bar chart of how many direct subclasses each topping category has
 ```
 
@@ -824,10 +829,16 @@ Create an OBML model for customer analytics with metrics for revenue, order coun
          │                      │    - SQL execution
          │                      │    - Interactive Plotly charts
          │                      │
-         │                      └──> orionbelt-semantic-layer (MCP stdio or HTTP)
-         │                           - OBML model management
-         │                           - Semantic query compilation
-         │                           - Guaranteed-correct SQL
+         │                      ├──> orionbelt-semantic-layer (MCP stdio or HTTP)
+         │                      │    - OBML model management
+         │                      │    - Semantic query compilation
+         │                      │    - Guaranteed-correct SQL
+         │                      │
+         │                      └──> orionbelt-ontology-builder (MCP stdio or HTTP,
+         │                           the running app on the same machine)
+         │                           - SPARQL over the ontology open in the app
+         │                           - Find, describe and check entities
+         │                           - Edits, each one undo step in the app
          │
          └──> LLM Provider (OpenRouter/MLX/Ollama/Anthropic/OpenAI)
 ```
@@ -957,6 +968,7 @@ The app starts even when some servers are unreachable — it will show which con
 - For local (stdio): check that repos have dependencies installed (`uv sync`)
 - For remote (HTTP): verify the URL is reachable and the server is running
 - Verify MCP servers can start independently (`uv run server.py`)
+- OrionBelt Ontology Builder: start the app with `--api` and open it in the browser once. Its MCP server finds the running app through `~/.orionbelt_ontology_builder/api.json`, so it runs as the same user on the same machine; a chat running in Docker cannot reach it
 
 ### Charts not rendering
 
