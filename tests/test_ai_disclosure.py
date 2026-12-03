@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: RALFORION d.o.o.
+#
+# SPDX-License-Identifier: BUSL-1.1
+
 """Tests for the EU AI Act Art. 50(1) transparency disclosure.
 
 Art. 50(1) requires that a natural person interacting with an AI system is

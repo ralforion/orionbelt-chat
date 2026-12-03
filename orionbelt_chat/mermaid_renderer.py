@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: RALFORION d.o.o.
+#
+# SPDX-License-Identifier: BUSL-1.1
+
 """Detect Mermaid diagram content in MCP tool results.
 
 Scans tool return parts for Mermaid syntax (erDiagram, flowchart, etc.)

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: RALFORION d.o.o.
+//
+// SPDX-License-Identifier: BUSL-1.1
+
 // Dashboard: query results drawn by Perspective, laid out by the model.
 //
 // Shown in the side pane by `_open_in_side_pane` in orionbelt_chat/app.py,

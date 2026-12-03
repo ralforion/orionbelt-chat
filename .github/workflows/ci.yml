@@ -39,7 +39,8 @@ jobs:
   # skipped required check as satisfied — so `needs: pins` without `pins` being
   # required is worse than no gate at all: a failing pin check would skip lint
   # and test straight into a green merge. The required contexts are
-  # `pins`, `lint`, `test (py3.11)`, `test (py3.12)` and `test (py3.13)`.
+  # `pins`, `lint`, `licences`, `reuse`, `test (py3.11)`, `test (py3.12)` and
+  # `test (py3.13)`.
   lint:
     needs: pins
     runs-on: ubuntu-latest
@@ -107,6 +108,38 @@ jobs:
         run: |
           uv pip install --python "$RUNNER_TEMP/shipping-venv/bin/python" -q packaging
           "$RUNNER_TEMP/shipping-venv/bin/python" scripts/third_party_notices.py --check
+
+  # Every file states its copyright and license (SPDX headers in code, REUSE.toml
+  # for the rest), and LICENSES/BUSL-1.1.txt is the filled-in root LICENSE.
+  # Gated on `pins` and required, for the reasons in the note at `lint`.
+  reuse:
+    needs: pins
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: "3.12"
+
+      # Run with uvx rather than fsfe/reuse-action: that action builds from the
+      # moving fsfe/reuse:6 image, so pinning its SHA would not pin reuse, and
+      # its owner is not one check-action-pins.sh allows. Pinned like
+      # cyclonedx-bom in release.yml: a version in a run block that Dependabot
+      # does not see, and --exclude-newer for its dependencies. Move both
+      # deliberately. The charset-normalizer extra is how reuse 6 detects file
+      # encodings where libmagic is missing (macOS); kept here so the command
+      # is the same everywhere.
+      - name: REUSE lint
+        run: |
+          uvx --exclude-newer 2026-12-03T00:00:00Z \
+            --from 'reuse[charset-normalizer]==6.2.0' reuse lint
+
+      - name: LICENSES/BUSL-1.1.txt is the root LICENSE
+        run: |
+          cmp LICENSE LICENSES/BUSL-1.1.txt \
+            || { echo "::error file=LICENSES/BUSL-1.1.txt::differs from LICENSE"; exit 1; }
 
   # Gated on `pins` for the same reason as `lint`, and required for the same
   # reason — see the note there before removing either half.

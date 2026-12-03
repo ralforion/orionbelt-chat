@@ -1,3 +1,9 @@
+/*
+ * SPDX-FileCopyrightText: RALFORION d.o.o.
+ *
+ * SPDX-License-Identifier: BUSL-1.1
+ */
+
 /* OrionBelt Chat – custom header */
 
 /* Brand block: absolutely positioned left */
@@ -44,7 +50,7 @@
   user-select: none;
 }
 
-/* Copyright / trademark footer */
+/* Footer: the copyright and trademark lines */
 .orionbelt-footer {
   display: flex;
   flex-direction: column;

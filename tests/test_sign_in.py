@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: RALFORION d.o.o.
+#
+# SPDX-License-Identifier: BUSL-1.1
+
 """Sign-in through Chainlit's own OAuth routes, against the fake identity provider.
 
 Drives `chainlit.server.app` over ASGI: the login redirect, the callback with

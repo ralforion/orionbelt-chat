@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: RALFORION d.o.o.
+#
+# SPDX-License-Identifier: BUSL-1.1
+
 """Signing users in to the chat with OpenID Connect: Chainlit's half.
 
 `register()` adds one OIDC provider to Chainlit's login page when OIDC_ISSUER

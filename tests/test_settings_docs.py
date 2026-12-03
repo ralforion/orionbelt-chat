@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: RALFORION d.o.o.
+#
+# SPDX-License-Identifier: BUSL-1.1
+
 """Every setting must be documented.
 
 Five settings had drifted out of the README — they existed in `.env.example`

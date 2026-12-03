@@ -4,6 +4,23 @@
 
 OrionBelt Chat — Chainlit + Pydantic AI chat client for OrionBelt Analytics & Semantic Layer MCP servers.
 
+## Licensing
+
+- Every code file (`.py`, `.sh`, `.jsx`, `.js`, `.css`, the Dockerfile)
+  starts with an SPDX header, and CI's `reuse` job fails a new one without
+  it. Add it with `uvx --from 'reuse[charset-normalizer]==6.2.0' reuse
+  annotate --copyright "RALFORION d.o.o." --license BUSL-1.1 --exclude-year
+  <file>`, then run `... reuse lint`
+- Everything else (docs, data, images) is covered by `REUSE.toml`; a
+  third-party file gets its own `override` table there, and a new logo file
+  joins the `LicenseRef-RALFORION-Logo` table (logos are not under BUSL)
+- A "Copyright" comment or string makes `reuse annotate --skip-existing` skip
+  the file without an error: fence such text with `REUSE-IgnoreStart` /
+  `REUSE-IgnoreEnd` (see the footer in `public/header.js`)
+- In the Dockerfile the header goes below `# syntax=`, which BuildKit reads
+  only as the first line
+- `LICENSES/BUSL-1.1.txt` is a copy of `LICENSE`; CI checks they match
+
 ## Code Review
 
 Code is reviewed with OpenAI Codex. Write clean, well-structured code that passes automated review.

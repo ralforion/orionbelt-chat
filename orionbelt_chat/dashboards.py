@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: RALFORION d.o.o.
+#
+# SPDX-License-Identifier: BUSL-1.1
+
 """Dashboards of query results, drawn in the browser by Perspective.
 
 The rows a query returns pass through this app on their way to the model. A

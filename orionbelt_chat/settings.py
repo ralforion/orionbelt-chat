@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: RALFORION d.o.o.
+#
+# SPDX-License-Identifier: BUSL-1.1
+
 """Configuration management via Pydantic Settings."""
 
 from pydantic_settings import BaseSettings, SettingsConfigDict

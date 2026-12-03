@@ -83,9 +83,9 @@ design/
 # Claude Code
 .claude/
 
-# Generated compliance artifacts (built by CI, see scripts/gen_third_party_licenses.py).
-# THIRD_PARTY_LICENSES.md is deliberately NOT here: it is generated but
-# committed, so attribution is readable in the repository rather than only
-# inside the image and the release assets. CI fails if the committed copy
-# drifts from what the locked environment produces.
+# Generated compliance artifacts (built by release.yml).
+# THIRD_PARTY_NOTICES.md is deliberately NOT here: scripts/third_party_notices.py
+# generates it, but it is committed, so attribution is readable in the
+# repository rather than only inside the image and the release assets. CI fails
+# if the committed copy drifts from what the locked environment produces.
 sbom.cdx.json

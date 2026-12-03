@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: RALFORION d.o.o.
+#
+# SPDX-License-Identifier: BUSL-1.1
+
 """MCP elicitation: schema parsing, validation, URL vetting, and real round trips.
 
 The round trips run against `fake_mcp_server.py` over stdio, so the server's

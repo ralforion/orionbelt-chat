@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: RALFORION d.o.o.
+#
+# SPDX-License-Identifier: BUSL-1.1
+
 """EU AI Act Art. 50(2) marking of AI-generated output.
 
 Art. 50(2) requires the provider of an AI system that generates synthetic

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: RALFORION d.o.o.
+#
+# SPDX-License-Identifier: BUSL-1.1
+
 """OpenID Connect for signing users in: discovery, token checks and renewal.
 
 Free of Chainlit, so it can be driven against a fake identity provider in

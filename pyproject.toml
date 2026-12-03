@@ -8,8 +8,16 @@ requires-python = ">=3.11,<3.14"
 # PEP 639. BUSL-1.1 is the SPDX identifier for the Business Source License 1.1
 # — not BSL-1.1, which SPDX does not define, and not BSL-1.0, which is the
 # Boost Software License and an entirely different set of terms.
-license = "BUSL-1.1"
-license-files = ["LICENSE"]
+#
+# The License-Expression describes everything the wheel ships, and that
+# includes the logo files in public/, which are all rights reserved rather than
+# BUSL-1.1 (see REUSE.toml). scripts/third_party_notices.py reads this value.
+license = "BUSL-1.1 AND LicenseRef-RALFORION-Logo"
+# The logo license's text ships beside the logos it covers. THIRD_PARTY_NOTICES.md
+# stays out: the wheel bundles no third-party files, so it owes no notices (the
+# file's own Scope section says why). The image does, and carries the file at
+# /app/THIRD_PARTY_NOTICES.md.
+license-files = ["LICENSE", "LICENSES/LicenseRef-RALFORION-Logo.txt"]
 keywords = ["chainlit", "pydantic-ai", "mcp", "chat", "analytics", "ai"]
 classifiers = [
     "Development Status :: 3 - Alpha",
@@ -76,6 +84,8 @@ include = [
     "/README.md",
     "/mcp_servers.example.yaml",
     "/LICENSE",
+    "/LICENSES",
+    "/REUSE.toml",
 ]
 
 [tool.ruff]

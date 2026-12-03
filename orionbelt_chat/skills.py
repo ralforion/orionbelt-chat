@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: RALFORION d.o.o.
+#
+# SPDX-License-Identifier: BUSL-1.1
+
 """Agent Skills: folders of instructions the assistant loads when a task needs them.
 
 A skill is a directory holding a ``SKILL.md`` — YAML frontmatter that names it

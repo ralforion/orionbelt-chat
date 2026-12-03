@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: RALFORION d.o.o.
+#
+# SPDX-License-Identifier: BUSL-1.1
+
 """The version the app states — in every provenance record — is the code's own.
 
 An editable install keeps the version it was installed with through every

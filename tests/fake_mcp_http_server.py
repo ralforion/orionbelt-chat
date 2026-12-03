@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: RALFORION d.o.o.
+#
+# SPDX-License-Identifier: BUSL-1.1
+
 """A tiny MCP server over Streamable HTTP that requires a bearer token.
 
 Not a test module (pytest ignores the name): the tests launch it as a

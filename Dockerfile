@@ -1,5 +1,9 @@
 # syntax=docker/dockerfile:1
 
+# SPDX-FileCopyrightText: RALFORION d.o.o.
+#
+# SPDX-License-Identifier: BUSL-1.1
+
 # ── OrionBelt Chat container image ─────────────────────────────────────────
 # Builds the Chainlit + Pydantic AI chat client with uv for fast, reproducible
 # dependency installs.
@@ -9,6 +13,10 @@
 # ───────────────────────────────────────────────────────────────────────────
 
 FROM python:3.13-slim AS base
+
+# For builds without docker-publish.yml (local, Compose). There metadata-action
+# passes the same label as --label, which wins over this one.
+LABEL org.opencontainers.image.licenses="BUSL-1.1"
 
 # uv binary, pulled from the official distroless image.
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/

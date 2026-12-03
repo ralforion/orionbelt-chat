@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: RALFORION d.o.o.
+#
+# SPDX-License-Identifier: BUSL-1.1
+
 """Print one version's section of CHANGELOG.md, as the GitHub Release notes.
 
 Run by .github/workflows/release.yml for the tag being released, so a release

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: RALFORION d.o.o.
+//
+// SPDX-License-Identifier: BUSL-1.1
+
 // A dashboard's place in the chat: its title, its views, and a button that
 // opens it in the side pane again.
 //

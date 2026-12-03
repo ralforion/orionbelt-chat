@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: RALFORION d.o.o.
+#
+# SPDX-License-Identifier: BUSL-1.1
+
 """Release notes come from CHANGELOG.md, and a release cannot go out without them.
 
 `scripts/release_notes.py` is what `.github/workflows/release.yml` runs for the

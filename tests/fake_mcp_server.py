@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: RALFORION d.o.o.
+#
+# SPDX-License-Identifier: BUSL-1.1
+
 """A tiny MCP server used by the integration tests.
 
 Not a test module (pytest ignores the name) — it is launched as a subprocess

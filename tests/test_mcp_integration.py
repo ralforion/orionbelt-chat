@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: RALFORION d.o.o.
+#
+# SPDX-License-Identifier: BUSL-1.1
+
 """End-to-end coverage of the tool-call → tool-result path.
 
 Layer 1 (``test_tool_results.py``) pins the extraction in isolation. This layer

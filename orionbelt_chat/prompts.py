@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: RALFORION d.o.o.
+#
+# SPDX-License-Identifier: BUSL-1.1
+
 """System prompt loading for the OrionBelt Analytics Assistant.
 
 The prompt is stored in an external file (``system_prompt.md``, shipped inside

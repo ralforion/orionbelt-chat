@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: RALFORION d.o.o.
+//
+// SPDX-License-Identifier: BUSL-1.1
+
 // Skills: which Agent Skills the assistant may use in this chat.
 //
 // Rendered under the greeting by `_skill_elements` in orionbelt_chat/app.py.
