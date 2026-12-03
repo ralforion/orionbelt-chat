@@ -90,6 +90,7 @@ function loadPerspective({ cdn, version }) {
         importModule(pkg("client", "cdn/perspective.js")),
         importModule(pkg("viewer-datagrid", "cdn/perspective-viewer-datagrid.js")),
         importModule(pkg("viewer-charts", "cdn/perspective-viewer-charts.js")),
+        importModule(pkg("viewer-summary", "cdn/perspective-viewer-summary.js")),
       ]);
       return client.default.worker();
     })();
@@ -281,7 +282,7 @@ export default function Dashboard() {
   );
 
   const notes = Object.entries(props.tables).map(([id, t]) => {
-    const rows = `${t.rows.toLocaleString()} rows`;
+    const rows = `${t.rows.toLocaleString()} ${t.rows === 1 ? "row" : "rows"}`;
     const size = t.truncated ? `first ${rows} of a larger result` : rows;
     return { id, text: `${id} · ${t.source || "query"} · ${size}`, query: t.query };
   });

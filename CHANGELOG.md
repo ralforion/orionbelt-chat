@@ -17,10 +17,11 @@ Releases before 1.7.0 are described on the
   `execute_query`, or any server returning the same shapes) is kept for the
   chat under a `chat_result_id` the model sees. The new `show_dashboard` tool
   lays out views over those ids, and the chat draws them with
-  [Perspective](https://perspective-dev.github.io) in a pane on the right:
-  line, bar, area, scatter, heatmap, treemap and sunburst charts, and pivot
-  tables, which the user can re-pivot, filter and restyle without another
-  turn. The rows never pass through the model a second time, so a chart shows
+  [Perspective](https://perspective-dev.github.io) in a pane on the right,
+  with every chart it ships (vertical and horizontal bars, line, area,
+  scatter, X/Y line and scatter, heatmap, treemap, sunburst, OHLC and
+  candlestick), KPI tiles, and tables or pivot tables, which the user can
+  re-pivot, filter and restyle without another turn. The rows never pass through the model a second time, so a chart shows
   exactly what the query returned, and drawing one costs a few lines of JSON
   instead of every row. A card in the chat opens the dashboard again.
   Perspective loads in the browser from `PERSPECTIVE_CDN_URL` (jsDelivr by
