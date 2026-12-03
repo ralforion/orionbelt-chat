@@ -26,6 +26,11 @@ Releases before 1.7.0 are described on the
   opens. The whole graph stays in view as its layout settles and as the pane
   is resized, until the user zooms or drags.
 
+### Fixed
+- What the model wrote before and after a tool call ran together in its
+  answer, as one sentence's end and the next one's start ("…the
+  links.No results"); each now starts a paragraph of its own.
+
 ## [1.9.0] - 2026-12-02
 
 ### Added

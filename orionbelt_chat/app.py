@@ -1593,6 +1593,10 @@ async def on_message(message: cl.Message, *, _retried: bool = False):
                                     thinking_step.output = ""
                                     await thinking_step.update()
                                     thinking_step = None
+                                # A text after a tool call is a paragraph of its
+                                # own, not the tail of the last ("…links.No results").
+                                if any(text_parts):
+                                    text_parts.append("\n\n")
                                 if event.part.content:
                                     text_parts.append(event.part.content)
                             elif isinstance(event, PartDeltaEvent) and isinstance(

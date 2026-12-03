@@ -587,6 +587,23 @@ class TestSignInAgainEndsTheTurn:
         assert turn.history == history, "a turn stopped mid-call is not kept"
 
 
+class TestTheAnswer:
+    """Through the real `on_message`: the text the user reads at the end of a turn."""
+
+    async def test_a_text_after_a_tool_call_is_a_new_paragraph(self):
+        async def stream_fn(messages: list[ModelMessage], info: AgentInfo):
+            if any(isinstance(p, ToolReturnPart) for p in messages[-1].parts):
+                yield "It has 42 rows."
+            else:
+                yield "Let me count them."
+                yield {1: DeltaToolCall(name="row_count", json_args='{"table": "orders"}')}
+
+        agent = Agent(model=FunctionModel(stream_function=stream_fn), toolsets=[_toolset()])
+        # The sign-in turn's harness: the real `on_message`, the fake server.
+        turn = await TestSignInAgainEndsTheTurn()._turn(agent)
+        assert "Let me count them.\n\nIt has 42 rows." in turn.answers
+
+
 class TestDashboards:
     """A query's rows reach a dashboard without passing through the model again.
 
