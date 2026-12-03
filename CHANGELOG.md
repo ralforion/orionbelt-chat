@@ -9,13 +9,15 @@ Releases before 1.7.0 are described on the
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-03
+
 ### Added
 - **OrionBelt Ontology Builder over MCP.** Its MCP server (1.34 or later)
   joins with one `mcp_servers.yaml` entry, documented in the README and the
   example file. Its `sparql_query` results are kept for dashboards like any
   query's, and their typed cells are read as values: a count as a number to
   chart, an `xsd:date` or `xsd:dateTime` as a date, and a language-tagged or
-  other literal as its text.
+  other literal as its text. (#123)
 - **Graph views in dashboards.** `show_dashboard` takes a `Graph` view that
   draws a result as a network with
   [vis-network](https://visjs.github.io/vis-network/docs/network/): a SPARQL
@@ -24,12 +26,13 @@ Releases before 1.7.0 are described on the
   by their links, literals boxes of text, and the view's filter and sort
   apply. vis-network loads from `PERSPECTIVE_CDN_URL` the first time a graph
   opens. The whole graph stays in view as its layout settles and as the pane
-  is resized, until the user zooms or drags.
+  is resized, until the user zooms or drags. (#123)
 
 ### Fixed
-- What the model wrote before and after a tool call ran together in its
-  answer, as one sentence's end and the next one's start ("…the
-  links.No results"); each now starts a paragraph of its own.
+- **The model's texts around a tool call are separate paragraphs.** What it
+  wrote before and after a tool call ran together in its answer, as one
+  sentence's end and the next one's start ("…the links.No results"); each
+  now starts a paragraph of its own. (#123)
 
 ## [1.9.0] - 2026-12-02
 
@@ -251,7 +254,8 @@ Releases before 1.7.0 are described on the
   4.8.0, `docker/setup-qemu-action` 4.3.0, and other Actions updates. (#70,
   #74, #76, #81, #84, #90, #96, #97, #98, #100, #101)
 
-[Unreleased]: https://github.com/ralforion/orionbelt-chat/compare/v1.9.0...HEAD
+[Unreleased]: https://github.com/ralforion/orionbelt-chat/compare/v1.10.0...HEAD
+[1.10.0]: https://github.com/ralforion/orionbelt-chat/releases/tag/v1.10.0
 [1.9.0]: https://github.com/ralforion/orionbelt-chat/releases/tag/v1.9.0
 [1.8.0]: https://github.com/ralforion/orionbelt-chat/releases/tag/v1.8.0
 [1.7.1]: https://github.com/ralforion/orionbelt-chat/releases/tag/v1.7.1
