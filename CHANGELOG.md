@@ -24,6 +24,20 @@ Releases before 1.7.0 are described on the
   `LICENSES/` as well. The Dockerfile now declares
   `org.opencontainers.image.licenses=BUSL-1.1` for local and Compose builds;
   the published images already did. (#125)
+- **Contributor License Agreement.** `CLA.md` states the terms every
+  contribution is made under, and `CONTRIBUTING.md` explains them, along with
+  the setup and the checks a pull request has to pass. The README's License
+  section links both.
+
+### Changed
+- **License terms: a Change Date for each version.** A version released after
+  1.10.0 converts to the Apache License 2.0 four years after its first public
+  release, instead of every version converting on one fixed date. 1.10.0 and
+  earlier keep the terms they were released with, so they convert on
+  2030-04-05 at the latest. The Licensed Work now reads "OrionBelt Chat (all
+  versions)"; the Additional Use Grant is unchanged. The README's License
+  section says so, and no longer describes production use as allowed for
+  internal or personal use only, which was narrower than the grant.
 
 ## [1.10.0] - 2026-12-03
 

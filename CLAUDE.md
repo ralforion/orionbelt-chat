@@ -20,6 +20,11 @@ OrionBelt Chat — Chainlit + Pydantic AI chat client for OrionBelt Analytics & 
 - In the Dockerfile the header goes below `# syntax=`, which BuildKit reads
   only as the first line
 - `LICENSES/BUSL-1.1.txt` is a copy of `LICENSE`; CI checks they match
+- `LICENSE`'s parameters, `CLA.md`, `CONTRIBUTING.md` and the README's
+  License section are shared with the other OrionBelt BUSL repos: only the
+  product name, years and commands differ, so change them there too, not
+  here alone. The README reaches Docker Hub on every push to `main`, so a
+  change to the license wording is public at merge, not at release
 
 ## Code Review
 
