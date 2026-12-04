@@ -3,7 +3,7 @@
   <img src="https://raw.githubusercontent.com/ralforion/orionbelt-chat/main/assets/ORIONBELT_Logo.png" alt="OrionBelt Logo" width="400">
 </p>
 
-<h1 align="center">OrionBelt® Chat</h1>
+<h1 align="center">OrionBelt Chat</h1>
 
 <p align="center"><strong>AI-powered chat interface for OrionBelt Analytics, Semantic Layer & Ontology Builder</strong></p>
 
@@ -1047,7 +1047,7 @@ channel so a refactor cannot silently drop the marking.
 
 Copyright © 2026 [RALFORION d.o.o.](https://ralforion.com)
 
-OrionBelt® is a registered trademark of RALFORION d.o.o.
+OrionBelt® is a trademark registered in the European Union (EUTM 019338987), owned by Ralf Becher and RALFORION d.o.o.
 
 Licensed under the [Business Source License 1.1](https://github.com/ralforion/orionbelt-chat/blob/main/LICENSE) (SPDX: `BUSL-1.1`). Each version converts to the Apache License 2.0 four years after its first public release; versions up to 1.10.0, released with a fixed Change Date, convert on 2030-04-05 at the latest.
 

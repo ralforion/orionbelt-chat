@@ -39,6 +39,17 @@ Releases before 1.7.0 are described on the
   section says so, and no longer describes production use as allowed for
   internal or personal use only, which was narrower than the grant. (#126)
 
+### Fixed
+- **The trademark notice says where OrionBelt is registered and who owns
+  it.** The README, the Readme panel and the page footer called OrionBelt "a
+  registered trademark of RALFORION d.o.o.", but the mark is registered in the
+  European Union only (EUTM 019338987), and the register lists two owners.
+  The notice now says both, and it is the only place the registration sign
+  appears: the README's title, the Readme panel's heading and the welcome
+  message name OrionBelt without it. An install that already has a
+  `chainlit.md` in its app root keeps that copy, as it keeps local edits;
+  delete it to get the new one. (#127)
+
 ## [1.10.0] - 2026-12-03
 
 ### Added

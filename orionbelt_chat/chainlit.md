@@ -1,4 +1,4 @@
-# OrionBelt® Analytics Assistant
+# OrionBelt Analytics Assistant
 
 > **You are interacting with an AI assistant.** Responses may contain errors
 > and should be verified where appropriate.
@@ -23,4 +23,4 @@ ontology (Turtle), then ask to validate or load it.
 
 Copyright © 2026 RALFORION d.o.o.
 
-OrionBelt® is a registered trademark of RALFORION d.o.o.
+OrionBelt® is a trademark registered in the European Union (EUTM 019338987), owned by Ralf Becher and RALFORION d.o.o.

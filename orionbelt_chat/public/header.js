@@ -121,7 +121,7 @@
 
     var trademark = document.createElement("span");
     trademark.className = "orionbelt-footer-line";
-    trademark.textContent = "OrionBelt® is a registered trademark of RALFORION d.o.o.";
+    trademark.textContent = "OrionBelt® is a trademark registered in the European Union (EUTM 019338987), owned by Ralf Becher and RALFORION d.o.o.";
 
     // REUSE-IgnoreEnd
 
