@@ -30,6 +30,12 @@ Releases before 1.7.0 are described on the
   section links both. (#126)
 
 ### Changed
+- **The README links the licensing FAQ and the trademark policy.** The FAQ
+  on ralforion.com explains with examples what needs a commercial license;
+  the policy says how the OrionBelt and RALFORION names and logos may be
+  used. `LICENSES/LicenseRef-RALFORION-Logo.txt` is the text every OrionBelt
+  repository carries, which also names the logos in the packages and images
+  built from the repository. (#131)
 - **License terms: a Change Date for each version.** A version released after
   1.10.0 converts to the Apache License 2.0 four years after its first public
   release, instead of every version converting on one fixed date. 1.10.0 and
