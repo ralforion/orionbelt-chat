@@ -1045,14 +1045,17 @@ channel so a refactor cannot silently drop the marking.
 
 ## License
 
-Licensed under the **Business Source License 1.1** (SPDX: `BUSL-1.1`).
+Copyright © 2026 [RALFORION d.o.o.](https://ralforion.com)
 
-- **Production use allowed** for internal/personal use
-- **Commercial embedding/SaaS restrictions** - contact licensing@ralforion.com
-- **Change Date**: 2030-04-05
-- **Change License**: Apache 2.0
+OrionBelt® is a trademark registered in the European Union (EUTM 019338987), owned by Ralf Becher and RALFORION d.o.o.
 
-See [LICENSE](./LICENSE) for full terms.
+Licensed under the [Business Source License 1.1](https://github.com/ralforion/orionbelt-chat/blob/main/LICENSE) (SPDX: `BUSL-1.1`). Each version converts to the Apache License 2.0 four years after its first public release; versions up to 1.10.0, released with a fixed Change Date, convert on 2030-04-05 at the latest.
+
+Third-party works redistributed by OrionBelt Chat, and their terms, are listed in [THIRD_PARTY_NOTICES.md](https://github.com/ralforion/orionbelt-chat/blob/main/THIRD_PARTY_NOTICES.md).
+
+By contributing to this project, you agree to the [Contributor License Agreement](https://github.com/ralforion/orionbelt-chat/blob/main/CLA.md). See [CONTRIBUTING.md](https://github.com/ralforion/orionbelt-chat/blob/main/CONTRIBUTING.md) for how to contribute.
+
+For commercial licensing inquiries, contact: licensing@ralforion.com
 
 ### Third-party dependencies
 
@@ -1061,12 +1064,12 @@ attribution notices ship with it as `/app/THIRD_PARTY_NOTICES.md`. The same
 file is committed here as
 [`THIRD_PARTY_NOTICES.md`](./THIRD_PARTY_NOTICES.md), so the attribution is
 readable without downloading anything, and CI fails if it drifts from what the
-locked environment produces. It is generated, not written — regenerate it
+locked environment produces. It is generated, not written: regenerate it
 rather than editing it. That file, plus a CycloneDX SBOM (`sbom.cdx.json`), is
 attached to every GitHub Release; the image additionally carries an SBOM and
 build-provenance attestation. The dependency tree is permissive apart from two
-MPL-2.0 packages, `certifi` and `bidict` — MPL-2.0 is file-level copyleft, which
-reaches those files rather than the program importing them — and carries no
+MPL-2.0 packages, `certifi` and `bidict` (MPL-2.0 is file-level copyleft, which
+reaches those files rather than the program importing them), and carries no
 GPL/LGPL/AGPL at all, so nothing there constrains the BUSL-1.1 terms above.
 
 Attribution texts are read out of each installed distribution. Apache-2.0 names
@@ -1080,7 +1083,7 @@ The same run is also the licence gate: a dependency that is neither permissive
 nor written up in `ACKNOWLEDGED` fails the build, so adding one is a decision
 somebody records rather than something that arrives with a Dependabot bump.
 
-Regenerate locally with (Linux only — see RELEASING.md for the container form):
+Regenerate locally with (Linux only; see RELEASING.md for the container form):
 
 ```bash
 uv sync --frozen --no-dev
@@ -1113,9 +1116,4 @@ uv sync --frozen --no-dev
   <a href="https://ralforion.com">
     <img src="https://raw.githubusercontent.com/ralforion/orionbelt-chat/main/assets/RALFORION_doo_Logo.png" alt="RALFORION d.o.o." width="200">
   </a>
-</p>
-
-<p align="center">
-  Copyright © 2026 RALFORION d.o.o.<br>
-  OrionBelt® is a trademark registered in the European Union (EUTM 019338987), owned by Ralf Becher and RALFORION d.o.o.
 </p>
