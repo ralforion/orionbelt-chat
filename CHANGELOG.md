@@ -45,15 +45,15 @@ Releases before 1.7.0 are described on the
   parties as part of a commercial activity, paid or free, that includes
   OrionBelt Chat, needs it to operate, or runs on it, even behind the scenes.
   It also lists what is not one: internal use, including by affiliates and
-  contractors; deliverables made with it, when the recipients do not use
-  OrionBelt Chat themselves; professional services for a client's own use;
-  products that only connect to a copy the customer runs; and infrastructure.
-  The grant is phrased as a limit on production use, and the commercial
-  license it calls for is for production use as part of a Commercial Offering,
-  so it does not restrict what the license itself grants, such as
-  redistribution, as the license's covenants require. The README's License
-  section says the same in three sentences. 1.10.0 and earlier keep the grant
-  they were released with. (#128)
+  contractors; deliverables made with it, when OrionBelt Chat is not part of
+  the delivery and the recipients do not use it themselves; professional
+  services for a client's own use; products that only connect to a copy the
+  customer runs; and infrastructure. The grant is phrased as a limit on
+  production use, and the commercial license it calls for is for production
+  use as part of a Commercial Offering, so it does not restrict what the
+  license itself grants, such as redistribution, as the license's covenants
+  require. The README's License section says the same in four sentences.
+  1.10.0 and earlier keep the grant they were released with. (#128)
 
 ### Fixed
 - **The trademark notice says where OrionBelt is registered and who owns
