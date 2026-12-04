@@ -1055,6 +1055,8 @@ Third-party works redistributed by OrionBelt Chat, and their terms, are listed i
 
 By contributing to this project, you agree to the [Contributor License Agreement](https://github.com/ralforion/orionbelt-chat/blob/main/CLA.md). See [CONTRIBUTING.md](https://github.com/ralforion/orionbelt-chat/blob/main/CONTRIBUTING.md) for how to contribute.
 
+The [licensing FAQ](https://ralforion.com/licensing.html) explains with examples what needs a commercial license, and the [trademark policy](https://ralforion.com/trademarks.html) how the OrionBelt and RALFORION names and logos may be used.
+
 For commercial licensing inquiries, contact: licensing@ralforion.com
 
 ### Third-party dependencies
