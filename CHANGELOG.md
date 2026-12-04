@@ -56,6 +56,22 @@ Releases before 1.7.0 are described on the
   license's covenants require. The README's License section says the same in
   four sentences. 1.10.0 and earlier keep the grant they were released with.
   (#128, #129)
+- **One Contributor License Agreement for every OrionBelt repository, signed
+  through CLA Assistant.** CLA.md no longer names OrionBelt Chat: it is the
+  text CLA Assistant shows for the whole `ralforion` organization, and once
+  you have agreed to it, it applies to each contribution you make to any of
+  these repositories. Pull requests are signed explicitly: the bot comments
+  with the contributors who have not signed yet, each signs once with their
+  GitHub account, and that signature covers later pull requests to all
+  OrionBelt repositories until the text changes. A pull request is merged only
+  when the CLA check passes, and a contribution made outside one, such as a
+  patch in an issue or by email, is taken only after its author has signed or
+  confirmed the CLA in writing. The terms also define "Project" and "Licensed
+  Work", let you accept on behalf of your employer, cover communicating a
+  contribution to the public in any manner and medium, add a consent to
+  changes and to use without naming the author where moral rights cannot be
+  waived, say that the licenses are granted without remuneration, and are
+  governed by Croatian law. CONTRIBUTING.md describes the signing. (#130)
 
 ### Fixed
 - **The trademark notice says where OrionBelt is registered and who owns
