@@ -38,6 +38,19 @@ Releases before 1.7.0 are described on the
   versions)"; the Additional Use Grant is unchanged. The README's License
   section says so, and no longer describes production use as allowed for
   internal or personal use only, which was narrower than the grant. (#126)
+- **License terms: when a commercial license is needed.** The Additional Use
+  Grant said only that OrionBelt Chat may not be embedded in a commercial
+  product or provided as part of a commercial service, and left both open. It
+  now defines a Commercial Offering: a product or service provided to third
+  parties as part of a commercial activity, paid or free, that includes
+  OrionBelt Chat, needs it to operate, or runs on it, even behind the scenes.
+  It also lists what is not one: internal use, including by affiliates and
+  contractors; deliverables made with it; professional services for a
+  client's own use; products that only connect to a copy the customer runs;
+  and infrastructure. The grant is phrased as a limit on production use, so it
+  does not restrict what the license itself grants, as the license's
+  covenants require. The README's License section says the same in three
+  sentences. 1.10.0 and earlier keep the grant they were released with. (#128)
 
 ### Fixed
 - **The trademark notice says where OrionBelt is registered and who owns
