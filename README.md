@@ -1049,11 +1049,11 @@ Copyright © 2026 [RALFORION d.o.o.](https://ralforion.com)
 
 OrionBelt® is a registered trademark of RALFORION d.o.o.
 
-Licensed under the [Business Source License 1.1](LICENSE) (SPDX: `BUSL-1.1`). Each version converts to the Apache License 2.0 four years after its first public release; versions up to 1.10.0, released with a fixed Change Date, convert on 2030-04-05 at the latest.
+Licensed under the [Business Source License 1.1](https://github.com/ralforion/orionbelt-chat/blob/main/LICENSE) (SPDX: `BUSL-1.1`). Each version converts to the Apache License 2.0 four years after its first public release; versions up to 1.10.0, released with a fixed Change Date, convert on 2030-04-05 at the latest.
 
-Third-party works redistributed by OrionBelt Chat, and their terms, are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Third-party works redistributed by OrionBelt Chat, and their terms, are listed in [THIRD_PARTY_NOTICES.md](https://github.com/ralforion/orionbelt-chat/blob/main/THIRD_PARTY_NOTICES.md).
 
-By contributing to this project, you agree to the [Contributor License Agreement](CLA.md). See [CONTRIBUTING.md](CONTRIBUTING.md) for how to contribute.
+By contributing to this project, you agree to the [Contributor License Agreement](https://github.com/ralforion/orionbelt-chat/blob/main/CLA.md). See [CONTRIBUTING.md](https://github.com/ralforion/orionbelt-chat/blob/main/CONTRIBUTING.md) for how to contribute.
 
 For commercial licensing inquiries, contact: licensing@ralforion.com
 

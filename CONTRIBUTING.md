@@ -34,11 +34,12 @@ uvx --from 'reuse[charset-normalizer]==6.2.0' reuse lint  # every file states it
   third-party notices check; CI runs them on every pull request.
 - Add tests for any change in behavior. A change in the tool-call or tool-result path gets one
   through `tests/fake_mcp_server.py`, a real MCP server the tests start without an API key.
-- Start every new code file (`.py`, `.sh`, `.jsx`, `.js`, `.css`, Dockerfile) with the SPDX
-  header the others carry; `uvx --from 'reuse[charset-normalizer]==6.2.0' reuse annotate
-  --copyright "RALFORION d.o.o." --license BUSL-1.1 --exclude-year <file>` writes it (in the
-  Dockerfile, by hand below the `# syntax=` line). Third-party files and new file types go into
-  `REUSE.toml`.
+- Start every new code file (`.py`, `.sh`, `.jsx`, `.js`, `.css`, Dockerfile) with an SPDX
+  header like the others carry, naming the file's copyright holder: you, or your employer if it
+  owns what you write. Only files written by or for RALFORION d.o.o. name RALFORION d.o.o.
+  `uvx --from 'reuse[charset-normalizer]==6.2.0' reuse annotate --copyright "<copyright holder>"
+  --license BUSL-1.1 --exclude-year <file>` writes the header; in the Dockerfile it goes by hand,
+  below the `# syntax=` line. Third-party files and new file types go into `REUSE.toml`.
 - Describe user-visible changes in [CHANGELOG.md](CHANGELOG.md) under `[Unreleased]`.
 - A dependency change regenerates `THIRD_PARTY_NOTICES.md` on Linux; [RELEASING.md](RELEASING.md)
   has the command, and a container form for other systems. A dependency under a copyleft or
