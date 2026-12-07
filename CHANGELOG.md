@@ -86,9 +86,17 @@ Releases before 1.7.0 are described on the
   European Union only (EUTM 019338987), and the register lists two owners.
   The notice now says both, and it is the only place the registration sign
   appears: the README's title, the Readme panel's heading and the welcome
-  message name OrionBelt without it. An install that already has a
-  `chainlit.md` in its app root keeps that copy, as it keeps local edits;
-  delete it to get the new one. (#127)
+  message name OrionBelt without it. Existing installs get the corrected
+  Readme panel at their next launch, unless their `chainlit.md` was edited.
+  (#127)
+- **The Readme panel follows upgrades, unless you edited it.** The launcher
+  copied `chainlit.md` into the app root once and then left it alone, so no
+  upgrade ever changed the Readme panel. It now replaces a copy that an
+  earlier release put there and nobody changed. An edited copy is kept, and
+  the launcher says so each time it starts: `orionbelt-chat --refresh-readme`
+  replaces it too, overwriting the edits. `.chainlit/config.toml` is still
+  created once and then left alone. Docker images were not affected, as their
+  app root is not on a volume by default. (#134)
 
 ## [1.10.0] - 2026-12-03
 

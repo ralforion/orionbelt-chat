@@ -514,7 +514,14 @@ directory and writes runtime state (`.files/`) into it:
 | Default app root | `~/.orionbelt-chat` |
 | Override | `CHAINLIT_APP_ROOT` or `ORIONBELT_CHAT_HOME` |
 | Refreshed each launch | `public/` (versioned UI assets) |
-| Created once, then yours to edit | `chainlit.md`, `.chainlit/config.toml` |
+| Updated on upgrade, unless you edited it | `chainlit.md` (the Readme panel) |
+| Created once, then yours to edit | `.chainlit/config.toml` |
+
+An edited `chainlit.md` is kept, and the launcher says so each time it starts.
+To replace it with the copy the installed version ships, start with
+`orionbelt-chat --refresh-readme` (or `uv run orionbelt-chat --refresh-readme`).
+This overwrites your edits to that file and leaves `.chainlit/config.toml`
+alone.
 
 ### Install from PyPI
 
