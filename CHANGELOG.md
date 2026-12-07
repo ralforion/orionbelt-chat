@@ -9,6 +9,21 @@ Releases before 1.7.0 are described on the
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-07
+
+### Upgrading from 1.10
+- **New license terms.** 1.11.0 is the first version released under the
+  revised BUSL-1.1 terms: it converts to the Apache License 2.0 four years
+  after its first public release, and its Additional Use Grant defines when a
+  commercial license is needed. 1.10.0 and earlier keep the terms they were
+  released with. The entries under *Changed* say what changed. (#126, #128,
+  #129)
+- **The Readme panel is replaced, unless you edited it.** At its first
+  launch, 1.11.0 replaces a `chainlit.md` that an earlier release put in the
+  app root and nobody changed, so the Readme panel shows the corrected
+  trademark notice. An edited copy is kept, and the launcher says so each time
+  it starts. (#134)
+
 ### Added
 - **REUSE compliance.** Every source file states its copyright and license in
   an SPDX header, and `REUSE.toml` covers the files that cannot carry one:
@@ -97,6 +112,12 @@ Releases before 1.7.0 are described on the
   replaces it too, overwriting the edits. `.chainlit/config.toml` is still
   created once and then left alone. Docker images were not affected, as their
   app root is not on a volume by default. (#134)
+
+### Dependencies
+- `pydantic-ai` 2.78.0 and `pydantic-settings` 2.16.4. (#133)
+
+### Internal
+- CI tooling: `astral-sh/setup-uv` 10.4.2. (#132)
 
 ## [1.10.0] - 2026-12-03
 
@@ -343,7 +364,8 @@ Releases before 1.7.0 are described on the
   4.8.0, `docker/setup-qemu-action` 4.3.0, and other Actions updates. (#70,
   #74, #76, #81, #84, #90, #96, #97, #98, #100, #101)
 
-[Unreleased]: https://github.com/ralforion/orionbelt-chat/compare/v1.10.0...HEAD
+[Unreleased]: https://github.com/ralforion/orionbelt-chat/compare/v1.11.0...HEAD
+[1.11.0]: https://github.com/ralforion/orionbelt-chat/releases/tag/v1.11.0
 [1.10.0]: https://github.com/ralforion/orionbelt-chat/releases/tag/v1.10.0
 [1.9.0]: https://github.com/ralforion/orionbelt-chat/releases/tag/v1.9.0
 [1.8.0]: https://github.com/ralforion/orionbelt-chat/releases/tag/v1.8.0
